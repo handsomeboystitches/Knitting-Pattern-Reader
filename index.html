@@ -1,0 +1,828 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Pattern Reader</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Fraunces:opsz,wght@9..144,600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm, tactile, made for reading mid-row with yarn in hand.
+   IDEA: a printed pattern with a strip of highlighter tape and a magnetic line keeper.
+   PICTURE: the pattern itself, with the tape band on the line you're knitting.
+   COLOUR and TYPE: deep loch-blue band, white page, marigold tape; Atkinson Hyperlegible body, Fraunces headings.
+   LAYOUT: sticky band + size row on top, one reading column, thumb bar at the bottom. */
+:root{--bg:#fff;--ink:#1b2328;--muted:#5d6a70;--line:#dde3e3;--band:#1f4b5a;--bandInk:#fff;--chip:#eef2f2;--tape:#ffe08a;--tapeEdge:#e9a400;--me:#13303a;--meBg:#ffd34d;--sheet:#fff;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#101517;--ink:#e8ecea;--muted:#9aa7ab;--line:#2a3438;--band:#173943;--bandInk:#eef6f7;--chip:#1d272a;--tape:#4a3c10;--tapeEdge:#f2b134;--me:#1a1200;--meBg:#f2c14a;--sheet:#161d20;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#101517;--ink:#e8ecea;--muted:#9aa7ab;--line:#2a3438;--band:#173943;--bandInk:#eef6f7;--chip:#1d272a;--tape:#4a3c10;--tapeEdge:#f2b134;--me:#1a1200;--meBg:#f2c14a;--sheet:#161d20;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 "Atkinson Hyperlegible",system-ui,sans-serif;overflow-x:clip}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:3px solid var(--tapeEdge);outline-offset:2px}
+header{position:sticky;top:0;z-index:5;background:var(--bg);box-shadow:0 1px 0 var(--line)}
+.band{background:var(--band);color:var(--bandInk);display:flex;align-items:center;gap:2px;padding:calc(env(safe-area-inset-top) + 6px) max(8px,env(safe-area-inset-right)) 6px max(8px,env(safe-area-inset-left))}
+.band h1{flex:1;margin:0 6px;font:600 21px/1.15 Fraunces,Georgia,serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ib{width:44px;height:44px;border:0;border-radius:10px;background:transparent;color:inherit;display:grid;place-items:center;flex:none;font-weight:700;font-size:15px}
+.ib:active{background:rgba(255,255,255,.15)}.ib[aria-pressed=true]{background:rgba(255,255,255,.2)}
+.ib svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.srow{display:flex;align-items:center;gap:10px;padding:8px max(12px,env(safe-area-inset-left));overflow-x:auto;scrollbar-width:none}
+.srow::-webkit-scrollbar{display:none}
+#sizes{flex:none;display:flex;gap:6px;align-items:center;padding:2px}
+.lab{font-size:14px;color:var(--muted);flex:none;margin-right:2px}
+.chip{flex:none;min-width:44px;height:40px;padding:0 12px;border-radius:20px;border:1.5px solid var(--line);background:var(--chip);font-weight:700;font-size:15px}
+.chip[aria-pressed=true]{background:var(--meBg);border-color:var(--tapeEdge);color:var(--me)}
+#sizes.ask .chip[data-k]:not([data-k=all]){animation:nudge 1.6s ease-in-out 2}
+@keyframes nudge{50%{border-color:var(--tapeEdge)}}
+.seg{display:flex;flex:none;border:1.5px solid var(--line);border-radius:20px;overflow:hidden}
+.seg button{border:0;background:transparent;height:37px;padding:0 10px;font-size:14px;color:var(--muted)}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);font-weight:700}
+.link{border:0;background:none;color:inherit;text-decoration:underline;font-weight:700;min-height:44px;padding:0 6px}
+.muted{color:var(--muted);font-size:15px}
+main{max-width:760px;margin:0 auto;padding:14px max(10px,env(safe-area-inset-left)) calc(110px + env(safe-area-inset-bottom))}
+.note{font-size:14px;color:var(--muted);margin:2px 14px 10px}
+#doc{font-size:var(--fs,20px);line-height:1.6;position:relative}
+#doc.placing{cursor:crosshair}#doc.placing .b{outline:1.5px dashed var(--line)}
+.stk{position:absolute;z-index:3;width:min(240px,74%);border-radius:6px 6px 10px 10px;background:var(--nc,#fff3a8);color:#1b2328;font:16px/1.4 "Atkinson Hyperlegible",system-ui,sans-serif;box-shadow:0 6px 18px rgba(0,0,0,.2),0 1px 3px rgba(0,0,0,.14)}
+.stk .nh{display:flex;align-items:center;height:42px;padding:0 2px 0 6px;background:rgba(0,0,0,.07);border-radius:6px 6px 0 0;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+.stk .nh:active{cursor:grabbing}
+.stk .grip{flex:1;display:flex;align-items:center;gap:6px;min-width:0;color:rgba(0,0,0,.5);font-size:14px;white-space:nowrap;overflow:hidden}
+.stk .grip svg{width:18px;height:18px;flex:none;fill:currentColor}
+.stk .grip i{font-style:normal;overflow:hidden;text-overflow:ellipsis;color:#1b2328}
+.stk .nh button{width:38px;height:38px;border:0;background:none;color:#1b2328;border-radius:8px;display:grid;place-items:center;flex:none;padding:0}
+.stk .nh button:active{background:rgba(0,0,0,.1)}
+.stk .nh svg.i{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round}
+.stk .dot{width:22px;height:22px;border-radius:50%;background:conic-gradient(#ffe066,#ff9fb6,#8cc4ff,#9be08a,#c4b0ff,#ffbf80,#ffe066);border:2px solid rgba(0,0,0,.35)}
+.stk .sw{display:flex;flex-wrap:wrap;gap:8px;padding:8px 10px 2px}
+.stk .sw button{width:34px;height:34px;border-radius:50%;border:2px solid rgba(0,0,0,.25);padding:0}
+.stk .sw button[aria-pressed=true]{border-color:#1b2328;box-shadow:0 0 0 2px rgba(255,255,255,.8) inset}
+.stk textarea{display:block;width:100%;border:0;background:transparent;resize:none;padding:8px 12px 12px;font:inherit;color:inherit;min-height:70px;outline:none;overflow:hidden}
+.stk textarea::placeholder{color:rgba(0,0,0,.45)}
+.stk.min{width:auto;max-width:min(240px,74%)}.stk.min textarea,.stk.min .sw{display:none}.stk.min .nh{border-radius:6px}
+.stk.drag{opacity:.9;box-shadow:0 12px 28px rgba(0,0,0,.28)}
+.yb{display:flex;align-items:center;gap:6px;padding:0 12px 0 10px}.yb svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round}
+.ystep{border-top:1px solid var(--line);padding-top:12px;margin-top:14px}
+.ystep h4{margin:0 0 6px;font-size:17px;display:flex;gap:8px;align-items:center}
+.ystep h4 b{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--band);color:var(--bandInk);font-size:14px}
+.yrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0}
+.yrow input[type=number]{width:110px;font-size:17px;border:1.5px solid var(--line);border-radius:10px;padding:9px 10px;background:var(--bg);color:var(--ink)}
+.yrow input.sm{width:84px}
+.yrow select{font-size:16px;border:1.5px solid var(--line);border-radius:10px;padding:9px 8px;background:var(--chip);color:var(--ink);min-height:44px}
+.ysrc{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0}
+.ysrc .chip{height:auto;min-height:40px;padding:6px 12px;text-align:left;font-size:14px}
+.yneed{font-size:15px;color:var(--muted);margin:6px 0 0}
+.yneed b{color:var(--ink);font-size:17px}
+.yres{position:sticky;bottom:calc(-18px - env(safe-area-inset-bottom));margin:16px -4px 0;box-shadow:0 -8px 16px var(--sheet);border-radius:14px;background:var(--meBg);color:var(--me);padding:14px 16px}
+.yres .ybig{font:600 34px/1.1 Fraunces,Georgia,serif;display:block}
+.yres.wait{background:var(--chip);color:var(--muted)}.yres.wait .ybig{font-size:20px}
+.ychk{display:flex;align-items:center;gap:10px;min-height:44px;font-size:15px}.ychk input{width:22px;height:22px}
+#noteBtn[aria-pressed=true]{background:var(--meBg);color:var(--me)}
+.b{margin:0 0 4px;padding:.45em .7em;border-radius:10px;cursor:pointer;transition:opacity .2s,background-color .2s;overflow-wrap:break-word}
+h2.b{font:600 1.22em/1.2 Fraunces,Georgia,serif;margin-top:.9em;padding-top:.3em}
+#doc.tracking .b:not(.on){opacity:.3}
+.b.on{background:var(--tape);box-shadow:inset 5px 0 0 var(--tapeEdge)}
+.g .ot{opacity:.32}
+.me{background:var(--meBg);color:var(--me);border-radius:5px;padding:0 .18em;font-weight:700;white-space:nowrap}
+.hide .g .ot{display:none}
+.empty{text-align:center;color:var(--muted);padding:40px 16px}
+#pages{display:grid;gap:14px}
+#pages img{width:100%;height:auto;background:#fff;border-radius:6px;box-shadow:0 1px 4px rgba(0,0,0,.18)}
+.bar{position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--bg);border-top:1px solid var(--line);display:flex;align-items:center;justify-content:center;gap:10px;padding:8px max(10px,env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left))}
+.big{height:52px;min-width:52px;padding:0 16px;border-radius:14px;border:0;background:var(--band);color:var(--bandInk);font-weight:700;display:flex;align-items:center;gap:6px}
+.big svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.ctr{display:flex;align-items:center;border:1.5px solid var(--line);border-radius:14px;height:52px}
+.ctr button{width:48px;height:100%;border:0;background:none;font-size:24px;font-weight:700}
+#rowNum{width:auto;min-width:64px;font-size:15px;line-height:1.05;text-align:center}
+#rowNum b{display:block;font-size:22px}
+.spacer{flex:1;max-width:120px}
+.sheet{position:fixed;inset:0;z-index:20;background:rgba(10,20,24,.45);display:flex;align-items:flex-end;justify-content:center}
+.sheet[hidden]{display:none}
+.panel{background:var(--sheet);width:100%;max-width:600px;max-height:90vh;overflow:auto;border-radius:20px 20px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom))}
+@media(min-width:700px){.sheet{align-items:center}.panel{border-radius:20px}}
+.panel h3{font:600 24px/1.2 Fraunces,Georgia,serif;margin:0 0 12px;display:flex;justify-content:space-between;align-items:center}
+.panel h3 .ib{color:var(--muted)}
+.open{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;height:56px;border-radius:14px;background:var(--meBg);color:var(--me);font-weight:700;font-size:18px;border:0;cursor:pointer}
+.open svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:2.2}
+#file{position:absolute;width:1px;height:1px;opacity:0}
+.list{list-style:none;margin:14px 0;padding:0}
+.list li{display:flex;align-items:stretch;border-bottom:1px solid var(--line)}
+.list button[data-open]{flex:1;text-align:left;border:0;background:none;padding:12px 4px;min-height:60px;display:block;text-align:left;border:0}
+.list .del{flex:none;order:2;border:0;background:none;color:var(--muted);min-width:48px;display:flex;align-items:center;justify-content:center;gap:4px;padding:0 8px;border-radius:10px}
+.list .del svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.list .del.arm{background:#c0392b;color:#fff;font-weight:700;font-size:15px}
+.list .t{font-weight:700;display:block}.list .s{font-size:14px;color:var(--muted)}
+.list .cur .t::after{content:" · open";color:var(--tapeEdge);font-weight:400}
+label.f{display:block;font-size:14px;color:var(--muted);margin:12px 0 4px}
+.panel input[type=text],.panel textarea{width:100%;font-size:16px;border:1.5px solid var(--line);border-radius:10px;padding:10px;background:var(--bg)}
+.panel textarea{min-height:42vh;line-height:1.45;font-family:ui-monospace,Menlo,monospace;font-size:14px}
+.hint{font-size:13px;color:var(--muted);margin:4px 0 0}
+.acts{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+.btn{min-height:48px;padding:0 18px;border-radius:12px;border:1.5px solid var(--line);background:var(--chip);font-weight:700}
+.btn.pri{background:var(--band);color:var(--bandInk);border-color:var(--band)}
+.btn.del{margin-left:auto;color:#c0392b}
+#sync{font-size:13px;color:var(--muted);margin:10px 0 0}
+#busy{position:fixed;inset:0;z-index:30;display:grid;place-items:center;background:rgba(10,20,24,.5)}
+#busy[hidden]{display:none}
+#busy div{background:var(--sheet);padding:20px 24px;border-radius:16px;font-weight:700;max-width:80vw;text-align:center}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));z-index:25;background:var(--ink);color:var(--bg);border-radius:12px;padding:10px 14px;display:flex;gap:12px;align-items:center;max-width:92vw;font-size:15px}
+#toast[hidden]{display:none}
+#toast button{border:0;background:none;color:var(--meBg);font-weight:700;min-height:36px}
+@media(max-width:420px){.big span{display:none}.big{padding:0 14px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<header>
+  <div class="band">
+    <button class="ib" id="libBtn" aria-label="Pattern library"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+    <h1 id="title">Pattern Reader</h1>
+    <button class="ib" id="fdec" aria-label="Smaller text">A−</button>
+    <button class="ib" id="finc" aria-label="Larger text" style="font-size:19px">A+</button>
+    <button class="ib" id="viewBtn" aria-label="Show original PDF pages" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5M8 13h8M8 17h5"/></svg></button>
+    <button class="ib" id="editBtn" aria-label="Edit pattern text and sizes"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/></svg></button>
+  </div>
+  <div class="srow">
+    <button class="chip yb" id="yarnBtn" aria-label="Yarn calculator"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M6 7c4 1 9 5 11 11M5 12c3 0 7 2 9 7M9 4.5c3 2 7 6 10 9.5"/></svg>Yarn</button>
+    <div id="sizes" aria-label="Choose your size"></div>
+    <div class="seg" id="others" role="group" aria-label="Other sizes"><button id="dim" aria-pressed="true">Dim</button><button id="hideB" aria-pressed="false">Hide</button></div>
+  </div>
+</header>
+
+<main>
+  <p class="note" id="sampleNote" hidden>This is a sample pattern so you can try things out. Tap ☰ to open your own PDF.</p>
+  <div id="doc" aria-live="off"></div>
+  <div id="pages" hidden></div>
+</main>
+
+<nav class="bar" aria-label="Progress">
+  <button class="big" id="prev" aria-label="Previous line"><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg><span>Back</span></button>
+  <div class="ctr" aria-label="Row counter">
+    <button id="minus" aria-label="Count down one row">−</button>
+    <button id="rowNum" aria-label="Row count, tap to reset">Row<b>0</b></button>
+    <button id="plus" aria-label="Count up one row">+</button>
+  </div>
+  <button class="big" id="noteBtn" aria-label="Add a sticky note" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M5 4h14v10l-6 6H5z"/><path d="M13 20v-6h6"/></svg><span>Note</span></button>
+  <button class="big" id="next" aria-label="Next line"><span>Next</span><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+</nav>
+
+<div class="sheet" id="libSheet" hidden>
+  <div class="panel" role="dialog" aria-label="Your patterns">
+    <h3>Your patterns <button class="ib" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></h3>
+    <label class="open" for="file"><svg viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg>Open a pattern PDF</label>
+    <ul class="list" id="list"></ul>
+    <button class="link" id="pasteBtn">Or paste pattern text instead</button>
+    <button class="link" id="restore" hidden>Bring back the sample pattern</button>
+    <p id="sync">Saved on this device.</p>
+  </div>
+</div>
+
+<div class="sheet" id="editSheet" hidden>
+  <form class="panel" id="editForm" role="dialog" aria-label="Edit pattern">
+    <h3>Edit pattern <button type="button" class="ib" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></h3>
+    <label class="f" for="eName">Name</label>
+    <input type="text" id="eName" autocomplete="off">
+    <label class="f" for="eSizes">Size names, in the order the pattern lists them</label>
+    <input type="text" id="eSizes" placeholder="XS, S, M, L, XL" autocomplete="off">
+    <p class="hint">Leave blank to detect them again from the text.</p>
+    <label class="f" for="eText">Pattern text</label>
+    <textarea id="eText" spellcheck="false"></textarea>
+    <p class="hint">A blank line starts a new tappable section. Start a line with “# ” to make it a heading.</p>
+    <div class="acts"><button class="btn pri" type="submit">Save</button><button class="btn" type="button" data-close>Cancel</button><button class="btn del" type="button" id="delBtn">Delete</button></div>
+  </form>
+</div>
+
+<div class="sheet" id="yarnSheet" hidden>
+  <form class="panel" id="yarnForm" role="dialog" aria-label="Yarn calculator" novalidate>
+    <h3>Yarn calculator <button type="button" class="ib" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></h3>
+    <p class="hint" id="ySize"></p>
+    <div class="ystep">
+      <h4><b>1</b>What the pattern needs</h4>
+      <div class="ysrc" id="ySrc"></div>
+      <div class="yrow"><input type="number" id="yAmt" inputmode="decimal" min="0" step="any" aria-label="Amount the pattern needs">
+        <select id="yKind" aria-label="Unit"><option value="g">grams</option><option value="balls">balls / skeins</option><option value="m">metres</option><option value="yd">yards</option></select></div>
+      <div id="yRatio"><label class="f" for="yRg">The pattern’s yarn has</label>
+        <div class="yrow"><input type="number" class="sm" id="yRg" inputmode="decimal" step="any" aria-label="Grams"> g =
+        <input type="number" class="sm" id="yRl" inputmode="decimal" step="any" aria-label="Length"><select id="yRu" aria-label="Length unit"><option value="m">m</option><option value="yd">yd</option></select></div></div>
+      <div id="yBall"><label class="f" for="yBl">Each ball of the pattern’s yarn is</label>
+        <div class="yrow"><input type="number" id="yBl" inputmode="decimal" step="any" aria-label="Length per ball">
+        <select id="yBu" aria-label="Length unit"><option value="m">metres</option><option value="yd">yards</option></select></div></div>
+      <p class="hint" id="yHow"></p>
+      <p class="yneed" id="yNeed"></p>
+    </div>
+    <div class="ystep">
+      <h4><b>2</b>The yarn you want to buy</h4>
+      <label class="f" for="yBuy">Each ball or skein is</label>
+      <div class="yrow"><input type="number" id="yBuy" inputmode="decimal" step="any" aria-label="Length per ball of your yarn">
+        <select id="yBuyU" aria-label="Length unit"><option value="m">metres</option><option value="yd">yards</option></select></div>
+      <label class="ychk"><input type="checkbox" id="yExtra"> Add 10% extra for swatching and peace of mind</label>
+    </div>
+    <div class="yres" id="yRes" aria-live="polite"></div>
+  </form>
+</div>
+
+<div class="sheet" id="sizeSheet" hidden>
+  <form class="panel" id="sizeForm" role="dialog" aria-label="Sizes">
+    <h3>Sizes <button type="button" class="ib" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></h3>
+    <label class="f" for="sNames">Every size, in the order the pattern lists them, separated by commas</label>
+    <input type="text" id="sNames" placeholder="XS, S, M, L, XL, 2XL, 3XL" autocomplete="off" autocapitalize="characters">
+    <p class="hint">Example: a pattern that says “XS (S) M (L) XL” has 5 sizes.</p>
+    <label class="f">Your size</label>
+    <div id="sPick" style="display:flex;flex-wrap:wrap;gap:8px"></div>
+    <div class="acts"><button class="btn pri" type="submit">Save</button><button class="btn" type="button" id="sAuto">Detect again</button></div>
+  </form>
+</div>
+
+<input type="file" id="file" accept="application/pdf,.pdf" tabindex="-1" aria-hidden="true">
+<div id="busy" hidden><div id="busyMsg">Working…</div></div>
+<div id="toast" hidden role="status"><span id="toastMsg"></span><button id="toastAct" hidden>Undo</button></div>
+
+<script type="text/plain" id="sampleText"># Larch Pullover
+
+A simple bottom-up raglan in worsted-weight wool, worked in the round.
+
+Sizes: XS (S, M, L, XL)
+
+Finished chest: 84 (94, 104, 114, 124) cm
+
+Yarn: Worsted weight wool, 5 (6, 6, 7, 8) skeins of 200 m each.
+
+Needles: 4.5 mm and 5 mm circular needles, 80 cm long.
+
+Gauge: 18 sts and 24 rnds to 10 cm in stockinette on the larger needle.
+
+# Body
+
+With the smaller needle, cast on 152 (168, 188, 204, 224) sts. Place marker and join to work in the round, being careful not to twist.
+
+Rnd 1: *K2, p2; rep from * to end.
+
+Repeat Rnd 1 until ribbing measures 5 (5, 6, 6, 6) cm.
+
+Change to the larger needle. Knit every round until body measures 36 (37, 38, 39, 40) cm from the cast-on edge.
+
+Next rnd: Knit to 4 (5, 6, 7, 8) sts before marker, bind off 8 (10, 12, 14, 16) sts, knit to 4 (5, 6, 7, 8) sts before side, bind off 8 (10, 12, 14, 16) sts. Set body aside.
+
+# Sleeves (make 2)
+
+With the smaller needle, cast on 40 (40, 44, 44, 48) sts and join in the round.
+
+Work k2, p2 rib for 6 cm, then change to the larger needle and knit 6 rnds.
+
+Inc rnd: K1, m1L, knit to last st, m1R, k1. 2 sts increased.
+
+Repeat Inc rnd every 8th (7th, 6th, 6th, 5th) rnd 8 (9, 10, 12, 13) more times. 58 (60, 66, 70, 76) sts.
+
+Work even until sleeve measures 45 (46, 47, 48, 48) cm. Bind off 8 (10, 12, 14, 16) underarm sts.
+
+# Yoke
+
+Join sleeves and body on the larger needle, placing a marker at each of the four raglan lines. 234 (248, 272, 288, 312) sts.
+
+Dec rnd: *Knit to 3 sts before marker, k2tog, k2, ssk; rep from * 3 more times. 8 sts decreased.
+
+Work Dec rnd every other rnd 14 (16, 17, 19, 21) more times.
+
+Change to the smaller needle and work k2, p2 rib for 3 cm. Bind off loosely in pattern.
+
+# Finishing
+
+Graft the underarms, weave in ends and block to measurements.</script>
+
+<script>
+{
+const KEY='knitreader.v1', PDFJS='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* ---------- saved state (this device) ---------- */
+let S={lib:{},cur:null,font:20,hide:false,setU:0,sampleState:null,noSample:false};
+try{const v=JSON.parse(localStorage.getItem(KEY)||'null');if(v&&typeof v==='object')Object.assign(S,v)}catch(e){}
+const persist=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const SAMPLE=Object.assign({id:'sample',name:'Larch Pullover',text:$('#sampleText').textContent,sizes:['XS','S','M','L','XL'],sizeIdx:2,active:8,sec:false,row:4,view:'text'},S.sampleState||{});
+const EMPTY={id:'empty',name:'Knitting Pattern Reader',text:'',sizes:[],sizeIdx:null,active:null,sec:false,row:0,view:'text'};
+const virt=p=>p===SAMPLE||p===EMPTY;
+const newest=()=>Object.values(S.lib).sort((a,b)=>(b.updated||0)-(a.updated||0))[0];
+const cur=()=>(S.cur&&S.lib[S.cur])||(S.noSample?newest()||EMPTY:SAMPLE);
+let B=[];
+
+/* ---------- size groups:  12 (14, 16) [18, 20] ---------- */
+/* two styles: "12 (14, 16) [18, 20]"  and alternating "12 (14) 16 (18) 20" */
+const FR='[½¼¾⅓⅔⅛⅜⅝⅞]', N1=`\\d+(?:[.,]\\d+)?(?:\\s?${FR}|\\s\\d\\/\\d)?`;
+const NUM=`${N1}(?:\\s?[-–]\\s?${N1})?(?:st|nd|rd|th)?|${FR}`;
+const LBL='\\d?XL|\\d+X|X{0,4}[SML]';
+const UNIT='(?:\\s?(?:"|”|″|cm|mm|in|m|g|yds?|sts?|rows?|rnds?)(?![A-Za-z]))?';
+const T=`(?:(?:${LBL})(?![A-Za-z])|(?:${NUM})${UNIT}|[-–—](?![\\d])|x(?![A-Za-z\\d]))`, L=`${T}(?:\\s*[,;:\\/]\\s*${T})*`;
+const ALT=`${T}(?:\\s*[(\\[]\\s*${T}\\s*[)\\]]\\s+${T})+(?:\\s*[(\\[]\\s*${T}\\s*[)\\]])?`;
+const LIST=`${T}\\s*[(\\[{]\\s*${L}\\s*[)\\]}](?:\\s*[\\[{]\\s*${L}\\s*[\\]}])?`;
+const SEP=`${T}\\s*([\\/:])\\s*${T}(?:\\s*\\3\\s*${T})+(?![\\d/:])`;
+const GRP=new RegExp(`(^|[^\\d.,½¼¾/:])(${ALT}|${LIST}|${SEP})`,'g');
+const TG=new RegExp(T,'g');
+function groups(text,fn){GRP.lastIndex=0;let m;while((m=GRP.exec(text))){const s=m[2],tk=[];let t;TG.lastIndex=0;
+  while((t=TG.exec(s))){if(!t[0])break;tk.push({v:t[0].trim(),i:t.index,e:t.index+t[0].length})}fn(m,tk.map(x=>x.v),tk)}}
+const SZL=/^(?:\d?XL|\d+X|X{0,4}[SML])$/;
+/* a row of size names with no brackets, e.g. a size table: "0-3 3-6 6-9 ... months months ... years" */
+const LT=/^(?:\d+(?:[.,]\d+)?(?:[½¼¾])?(?:-\d+(?:[.,]\d+)?(?:[½¼¾])?)?(?:cm|in|”|")?|\d?XL|\d+X|X{0,4}[SML]|NB|newborn|preemie)$/i;
+function tableLabels(text,n){
+  const bl=String(text).split(/\n\s*\n/);let best=null,bs=0;
+  bl.forEach((b,i)=>{
+    const ctx=(bl[i-1]||'').slice(-80)+' '+b;
+    const score=/\b(sizes?|ages?|months?|years?|to fit)\b/i.test(ctx)?2:/\b(chest|bust)\b/i.test(ctx)?1:0;
+    if(score<=bs)return;
+    const tk=b.replace(/(\d)\s?[-–]\s?(\d)/g,'$1-$2').replace(/(\d)\s(cm|in|”|")/g,'$1$2').split(/[\s,\/:|]+/);
+    let run=[];const runs=[];for(const t of tk){if(LT.test(t))run.push(t);else{if(run.length)runs.push(run);run=[]}}if(run.length)runs.push(run);
+    const r=runs.find(r=>r.length===n&&new Set(r).size===n);if(!r)return;
+    const u=(b.match(/\b(months?|mths?|mos?|years?|yrs?)\b/gi)||[]).map(w=>/^y/i.test(w)?'yrs':'mo');
+    best=r.map((x,k)=>u.length>=n?x+' '+u[k]:u.length===1?x+' '+u[0]:x);bs=score;
+  });
+  return best?{labels:best,score:bs}:null;
+}
+/* size names laid out as a table column: "Size / 0-3 mo / 3-6 mo / ... / Adult XS / S / SM / ..." */
+const SZCELL=/^(?:(?:adult|child|kids?|baby|toddler|women'?s|men'?s|ladies)\s+)?(?:\d+(?:[.,]\d+)?\s?(?:-|–|to)\s?\d+(?:[.,]\d+)?\s?(?:mo|mos|mths?|months?|m|yrs?|years?|y)?|\d+\s?(?:mo|mos|mths?|months?|yrs?|years?)|newborn|NB|preemie|\d?X{0,4}[SML](?:X{0,3}[SML])?|\d+X)$/i;
+function sizeColumns(segs){
+  const c=segs.filter(s=>{const t=s.t.trim();return SZCELL.test(t)&&!/^[a-z]{1,2}$/.test(t)}),cols=[],out=[];
+  for(const s of c.sort((a,b)=>a.x0-b.x0)){const k=cols.find(k=>Math.abs(k.x-s.x0)<4);if(k)k.s.push(s);else cols.push({x:s.x0,s:[s]})}
+  for(const k of cols){const a=k.s.sort((p,q)=>p.y-q.y);let run=[a[0]];
+    const end=()=>{if(run.length<3)return;
+      const hd=segs.some(h=>/^sizes?:?$/i.test(h.t.trim())&&Math.abs(h.x0-run[0].x0)<25&&run[0].y>h.y&&run[0].y-h.y<run[0].h*5);
+      const L=run.map(r=>r.t.trim().replace(/\s+/g,' '));
+      if(hd||L.filter(x=>/[A-Za-z]/.test(x)).length>=2)out.push({labels:L,head:hd})};
+    for(let i=1;i<a.length;i++){if(a[i].y-a[i-1].y<a[i].h*3.5)run.push(a[i]);else{end();run=[a[i]]}}end()}
+  return out;
+}
+/* number columns in a table with a yarn heading, e.g. "Yardage / 300 / 350 / ..." */
+function numColumns(segs){
+  const NC=/^\d[\d,]*(?:\.\d+)?$/,c=segs.filter(s=>NC.test(s.t.trim())),cols=[],out=[];
+  for(const s of c){const cx=(s.x0+s.x1)/2,k=cols.find(k=>Math.abs(k.x1-s.x1)<4||Math.abs(k.cx-cx)<6);if(k)k.s.push(s);else cols.push({x1:s.x1,cx,s:[s]})}
+  for(const k of cols){const a=k.s.sort((p,q)=>p.y-q.y);let run=[a[0]];
+    const end=()=>{if(run.length<3)return;const f=run[0];
+      const hd=segs.filter(h=>!NC.test(h.t.trim())&&h.y<f.y&&f.y-h.y<f.h*5&&h.x0<f.x1+10&&h.x1>f.x0-10).sort((p,q)=>p.y-q.y).map(h=>h.t.trim()).join(' ').replace(/-\s+/g,'');
+      if(/yard|yds|metre|meter|length|\bg\b|gram|weight|balls?|skeins?|hanks?/i.test(hd))out.push({hdr:hd.slice(0,40),vals:run.map(r=>r.t.trim())})};
+    for(let i=1;i<a.length;i++){if(a[i].y-a[i-1].y<a[i].h*3.5)run.push(a[i]);else{end();run=[a[i]]}}end()}
+  return out;
+}
+const CA=/child\s*\(\s*adult\s*\)/i;
+const isChild=l=>/\b(mo|mos|mths?|months?|yrs?|years?|baby|child|kids?|toddler)\b/i.test(l)||/^(nb|newborn|preemie)$/i.test(l);
+function detect(text,tables){
+  const cnt={};groups(text,(m,v)=>{cnt[v.length]=(cnt[v.length]||0)+1});
+  let n=0,best=0;for(const k in cnt)if(cnt[k]>best){best=cnt[k];n=+k}
+  if(best<2)return[];
+  const tb0=(tables||[]).filter(t=>t.labels&&t.labels.length===n).sort((a,b)=>b.head-a.head)[0];if(tb0)return tb0.labels.slice();
+  const bl=String(text).split(/\n\s*\n/),SZ=/(?:\bsizes?|\bto fit\b[^.()\[\]]{0,25}|\b(?:finished\s+)?(?:chest|bust)(?:\s+(?:measurements?|circumference|size))?)\s*:?\s*$/i;let lab=null,prev='';
+  const mark=(b,m,v)=>{const after=b.slice(m.index+m[0].length,m.index+m[0].length+4);
+    return /^\s?["”″]/.test(after)&&!v.some(x=>/["”″]$/.test(x))?v.map(x=>x+'”'):/^\s?cm\b/.test(after)&&!v.some(x=>/cm$/.test(x))?v.map(x=>x+' cm'):v};
+  for(const b of bl){let hit=null,near=null;const under=/^#?\s*(?:sizes?|sizing|size guide)\s*:?$/i.test(prev.trim());prev=b;
+    groups(b,(m,v)=>{if(v.length!==n)return;if(!hit)hit=v;if(!near&&(SZ.test(b.slice(Math.max(0,m.index-40),m.index+m[1].length))||(under&&hit===v)))near=mark(b,m,v)});
+    if(hit&&hit.every(x=>SZL.test(x)))return hit;
+    if(near&&!lab)lab=near}
+  const tb=tableLabels(text,n);
+  if(tb&&tb.score===2)return tb.labels;
+  if(lab)return lab;
+  if(tb)return tb.labels;
+  return Array.from({length:n},(_,i)=>'Size '+(i+1));
+}
+function fmt(t,p){
+  if(p.sizeIdx==null||!p.sizes||!p.sizes.length)return esc(t).replace(/\n/g,'<br>');
+  const k=p.sizeIdx,N=p.sizes.length;let out='',last=0;
+  groups(t,(m,v,tk)=>{
+    let kk=k;
+    if(v.length!==N){if(v.length===2&&CA.test(t)&&p.sizes.some(isChild)&&!p.sizes.every(isChild))kk=isChild(p.sizes[k])?0:1;else return}
+    const st=m.index+m[1].length,s=m[2];out+=esc(t.slice(last,st));last=GRP.lastIndex;
+    let h='<span class="g">',j=0;
+    tk.forEach((x,i)=>{if(x.i>j)h+=`<span class="ot">${esc(s.slice(j,x.i))}</span>`;
+      h+=i===kk?`<b class="me">${esc(/^[-–—]$/.test(x.v)?'—':x.v)}</b>`:`<span class="ot">${esc(s.slice(x.i,x.e))}</span>`;j=x.e});
+    if(j<s.length)h+=`<span class="ot">${esc(s.slice(j))}</span>`;
+    out+=h+'</span>';
+  });
+  return (out+esc(t.slice(last))).replace(/\n/g,'<br>');
+}
+const blocksOf=text=>String(text||'').split(/\n\s*\n/).map(s=>s.trim()).filter(Boolean).map(s=>/^#\s/.test(s)?{h:1,t:s.replace(/^#\s+/,'')}:{h:0,t:s});
+
+/* ---------- PDF → readable text ---------- */
+const ROW3=/^(?:\d+(?:st|nd|rd|th)\s+(?:row|rnd|round)|next\s+(?:\d+\s+)?(?:rows?|rnds?|rounds?)|for\s+(?:all\s+\d+|\d+(?:st|nd|rd|th))\b)/i;
+const ROWX=/^[A-Za-z ]{0,30}?\b(?:rows?|rnds?|rounds?)\s*(?:\d+(?:\s*(?:-|–|and|&)\s*\d+)?)?\s*(?:\((?:RS|WS)\))?\s*:/i;
+const ROW=/^(?:rows?|rnds?|rounds?)\s*\d+[^:]{0,40}:/i, ROW2=/^(?:next|set-?up|foundation|first|last|dec(?:rease)?|inc(?:rease)?|turning)\s+(?:row|rnd|round)\b/i;
+const LABEL=/^[A-Z][A-Za-z’'\/ .-]{1,28}:(\s|$)/, BUL=/^(?:[•●▪◦·]|[-–]\s|\d{1,2}[.)]\s|step\s*\d+)/i;
+/* reading order: find empty vertical gutters, read each column top to bottom;
+   lines that cross a gutter (titles, full-width text) split the page into bands */
+function gutters(boxes,W){
+  if(boxes.length<8)return[];
+  const bin=2,nb=Math.ceil(W/bin)+1,cov=new Array(nb).fill(0);
+  for(const s of boxes)for(let b=Math.max(0,Math.floor(s.x0/bin));b<=Math.min(nb-1,Math.floor(s.x1/bin));b++)cov[b]++;
+  const lo=Math.floor(W*.1/bin),hi=Math.ceil(W*.9/bin),tol=Math.max(1,Math.floor(boxes.length*.02));
+  const g=[];let run=null;
+  for(let b=lo;b<=hi;b++){if(cov[b]<=tol){if(run==null)run=b}else{if(run!=null&&(b-run)*bin>=4)g.push((run+b)/2*bin);run=null}}
+  return g;
+}
+function columns(segs,g){
+  const byY=(a,b)=>a.y-b.y||a.x0-b.x0;
+  const span=s=>g.some(x=>s.x0<x-2&&s.x1>x+2);
+  const groupOf=s=>{const c=(s.x0+s.x1)/2;let k=0;while(k<g.length&&c>g[k])k++;return k};
+  for(;;){
+    if(!g.length)return segs.sort(byY);
+    const grp=g.map(()=>[]).concat([[]]);for(const s of segs)if(!span(s))grp[groupOf(s)].push(s);
+    const bad=grp.findIndex(c=>c.filter(s=>s.t.length>=25).length<3);
+    if(bad<0)break;g.splice(Math.min(bad,g.length-1),1);
+  }
+  const out=[];let band=[];
+  const flush=()=>{const cols=g.map(()=>[]).concat([[]]);for(const s of band)cols[groupOf(s)].push(s);for(const c of cols)out.push(...c.sort(byY));band=[]};
+  for(const s of segs.sort(byY)){if(span(s)){flush();out.push(s)}else band.push(s)}
+  flush();return out;
+}
+function toText(pages){
+  const lines=[],edge={},tables=[],ycols=[];toText.tables=tables;toText.ycols=ycols;
+  pages.forEach((pg,pi)=>{
+    const its=pg.items.filter(i=>i.s&&i.s.trim()&&i.h>=1).sort((a,b)=>a.y-b.y||a.x-b.x),rows=[];
+    for(const it of its){const r=rows.slice(-3).find(r=>Math.abs(r.y-it.y)<Math.max(2,Math.min(r.h,it.h)*.45));if(r){r.its.push(it);r.h=Math.max(r.h,it.h)}else rows.push({y:it.y,h:it.h,its:[it]})}
+    const g=gutters(its.map(i=>({x0:i.x,x1:i.x+i.w})),pg.w),segs=[];
+    for(const r of rows){r.its.sort((a,b)=>a.x-b.x);let c=null;
+      for(const it of r.its){const gap=c?it.x-c.x1:0;
+        if(!c||gap>Math.max(c.h,it.h)*1.5||g.some(x=>c.x1<=x+1&&it.x>=x-1)){c={x0:it.x,x1:it.x+it.w,y:r.y,h:it.h,t:it.s,pg:pi};segs.push(c)}
+        else{c.t+=(gap>Math.max(c.h,it.h)*.12&&!/\s$/.test(c.t)&&!/^\s/.test(it.s)?' ':'')+it.s;c.x1=Math.max(c.x1,it.x+it.w);c.h=Math.max(c.h,it.h)}}}
+    tables.push(...sizeColumns(segs));ycols.push(...numColumns(segs));
+    const ord=columns(segs,g.slice());
+    for(const s of ord){s.t=s.t.replace(/\s+/g,' ').trim();s.edge=s.y<pg.h*.08||s.y>pg.h*.92;
+      if(s.edge){const k=s.t.toLowerCase().replace(/\d+/g,'#');(edge[k]=edge[k]||new Set).add(pi);s.k=k}lines.push(s)}
+  });
+  const need=Math.max(2,Math.ceil(pages.length*.5));
+  const keep=lines.filter(s=>s.t&&!/^[_\-–—=.·\s]{4,}$/.test(s.t)&&!(s.edge&&((pages.length>1&&edge[s.k].size>=need)||/^(page\s*)?\d+(\s*(of|\/)\s*\d+)?$/i.test(s.t))));
+  const hs=[];keep.forEach(s=>{for(let i=0;i<Math.min(s.t.length,200);i+=10)hs.push(s.h)});hs.sort((a,b)=>a-b);
+  const med=hs[hs.length>>1]||10;
+  const caps=t=>!/[a-z,]/.test(t)&&(t.match(/[A-Z]/g)||[]).length>=3&&(t.match(/[A-Za-z]/g)||[]).length/t.length>=.6&&t.length<45;
+  const isHead=s=>s.t.length<70&&(s.h>med*1.18||caps(s.t));
+  const dys=[];for(let i=1;i<keep.length;i++){const a=keep[i-1],b=keep[i],d=b.y-a.y;if(a.pg===b.pg&&d>b.h*.8&&d<b.h*3)dys.push(d/b.h)}
+  dys.sort((a,b)=>a-b);const lead=dys.length?dys[Math.floor(dys.length*.4)]:1.25;
+  const out=[];let c=null,prev=null;
+  for(const s of keep){const head=isHead(s),t=s.t;
+    const same=prev&&s.pg===prev.pg&&Math.abs(s.y-prev.y)<Math.min(s.h,prev.h)*.5,fwd=prev&&s.pg===prev.pg&&s.y>prev.y&&!same,dy=prev?s.y-prev.y:0,pEnd=prev&&/[.:;!?)\]]$/.test(prev.t);
+    let brk=!c||head!==!!c.h;
+    if(!brk&&c.h)brk=!(fwd&&dy<s.h*1.9);
+    if(!brk&&!head&&!same){
+      if(fwd){if(dy>Math.max(prev.h,s.h)*Math.max(1.6,lead*1.4))brk=true}else if(pEnd)brk=true;
+      if(ROW.test(t)||ROWX.test(t)||((ROW2.test(t)||ROW3.test(t))&&pEnd)||(LABEL.test(t)&&(pEnd||t.split(':')[0].split(' ').length<=2))||(BUL.test(t)&&pEnd))brk=true;
+    }
+    if(brk){c={h:head||(t.length<32&&/^[A-Z][a-z]*(?:\s[a-z]+){0,3}$/.test(t)),t};out.push(c)}else c.t=/[a-z]-$/.test(c.t)&&/^[a-z]/.test(t)?c.t+t:c.t+' '+t;
+    prev=s;
+  }
+  return out.map(b=>(b.h?'# ':'')+b.t).join('\n\n');
+}
+let pdfLoad=null;
+function loadPdfJs(){
+  const add=src=>new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error('Could not load the PDF reader. Check your connection.'));document.head.append(s)});
+  return pdfLoad=pdfLoad||add(PDFJS+'pdf.min.js').then(()=>add(PDFJS+'pdf.worker.min.js')).then(()=>{window.pdfjsLib.GlobalWorkerOptions.workerSrc=PDFJS+'pdf.worker.min.js';return window.pdfjsLib}).catch(e=>{pdfLoad=null;throw e});
+}
+const openPdf=async buf=>(await loadPdfJs()).getDocument({data:new Uint8Array(buf.slice(0)),isEvalSupported:false}).promise;
+
+/* ---------- original PDFs kept on this device ---------- */
+const idb=()=>new Promise((res,rej)=>{const r=indexedDB.open('knitreader',1);r.onupgradeneeded=()=>r.result.createObjectStore('pdf');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
+const idbDo=(mode,fn)=>idb().then(d=>new Promise((res,rej)=>{const tx=d.transaction('pdf',mode),q=fn(tx.objectStore('pdf'));tx.oncomplete=()=>res(q&&q.result);tx.onerror=()=>rej(tx.error)}));
+const idbPut=(k,v)=>idbDo('readwrite',s=>{s.put(v,k)}), idbGet=k=>idbDo('readonly',s=>s.get(k)), idbDel=k=>idbDo('readwrite',s=>{s.delete(k)});
+
+/* ---------- sync across devices (when signed in to Claude) ---------- */
+let COL=null,ASSETS=null,editing=false;
+const timers={},chains={};
+const SYNC={ok:'Synced to your Claude account, so your patterns and progress follow you between iPhone and iPad.',local:'Saved on this device only.',big:'One pattern is too large to sync, so it is saved on this device only.',wait:'Can’t reach your saved patterns yet; showing what’s on this device.'};
+const setSync=k=>{$('#sync').textContent=SYNC[k]||k};
+const pick=p=>({name:p.name||'',text:p.text||'',sizes:p.sizes||[],sizesManual:!!p.sizesManual,ver:p.ver||1,textEdited:!!p.textEdited,notes:p.notes||[],tables:p.tables||[],ycols:p.ycols||[],yarn:p.yarn||{},sizeIdx:p.sizeIdx??null,active:p.active??null,sec:!!p.sec,row:p.row||0,pdfId:p.pdfId||null,view:p.view||'text',updated:p.updated||Date.now()});
+function queue(id,body,ok){if(!COL)return;clearTimeout(timers[id]);timers[id]=setTimeout(()=>{const b=body();
+  chains[id]=(chains[id]||Promise.resolve()).then(()=>COL.doc(id).set(b)).then(()=>{ok&&ok();setSync('ok')},e=>setSync(e&&e.code==='invalid_argument'?'big':'local'))},700)}
+function save(p){
+  if(p===EMPTY)return;
+  if(p===SAMPLE){S.sampleState={sizeIdx:p.sizeIdx,active:p.active,sec:p.sec,row:p.row,view:p.view,notes:p.notes||[],yarn:p.yarn||{}};persist();return}
+  p.updated=Date.now();persist();queue(p.id,()=>pick(p),()=>{p.synced=true;persist()});
+}
+function saveSettings(){S.setU=Date.now();persist();queue('settings',()=>({font:S.font,hide:S.hide,noSample:!!S.noSample,updated:S.setU}))}
+(async()=>{try{
+  if(!window.claude||typeof window.claude.use!=='function')return;
+  const [db,user,assets]=await Promise.all(['db','user','assets'].map(n=>window.claude.use(n).catch(()=>null)));
+  ASSETS=assets||null;if(!db||!user)return;
+  const uid=await user.id();if(!uid)return;
+  COL=db.collection('data/users/'+uid);
+  const tm=setTimeout(()=>setSync('wait'),10000);
+  COL.onSnapshot(snap=>{let ch=false;const seen=new Set();
+    for(const d of snap.docs){const v=d.data();if(!v)continue;
+      if(d.id==='settings'){if((v.updated||0)>(S.setU||0)){S.font=+v.font||S.font;S.hide=!!v.hide;S.noSample=!!v.noSample;S.setU=v.updated;ch=true}continue}
+      if(!/^p-/.test(d.id))continue;seen.add(d.id);const l=S.lib[d.id];
+      if(!l||(v.updated||0)>(l.updated||0)){S.lib[d.id]=Object.assign({},v,{id:d.id,synced:true});ch=true}}
+    if(!snap.metadata.fromCache){clearTimeout(tm);setSync('ok');
+      for(const id in S.lib){const p=S.lib[id];if(seen.has(id))continue;
+        if(p.synced){delete S.lib[id];ch=true}else queue(id,()=>pick(p),()=>{p.synced=true;persist()})}}
+    if(ch){persist();if(!editing&&!noteEdit){render();renderList()}}
+  },()=>{clearTimeout(tm);setSync('local')});
+}catch(e){}})();
+
+/* ---------- drawing ---------- */
+function render(){
+  const p=cur(),pages=p.view==='pages';B=blocksOf(p.text);
+  if(!virt(p)&&(p.ver||1)<READER&&!p.textEdited)reRead(p);
+  if(!virt(p)&&!p.sizesManual){const d=detect(p.text,p.tables);if(d.join('|')!==(p.sizes||[]).join('|')){if(d.length!==(p.sizes||[]).length)p.sizeIdx=null;p.sizes=d;save(p)}}
+  $('#title').textContent=p.name||'Untitled pattern';
+  $('#sampleNote').hidden=p!==SAMPLE;$('.srow').hidden=p===EMPTY;$('#editBtn').hidden=$('#viewBtn').hidden=p===EMPTY;$('.bar').hidden=p===EMPTY;
+  document.documentElement.style.setProperty('--fs',S.font+'px');
+  const sz=$('#sizes'),has=p.sizes&&p.sizes.length;
+  sz.classList.toggle('ask',!!has&&p.sizeIdx==null);
+  sz.innerHTML=has?`<span class="lab">${p.sizeIdx==null?'Tap your size':'Size'}</span>`+p.sizes.map((s,i)=>`<button class="chip" data-k="${i}" aria-pressed="${p.sizeIdx===i}">${esc(s)}</button>`).join('')+`<button class="chip" data-k="all" aria-pressed="${p.sizeIdx==null}">All</button><button class="chip" id="addSizes" aria-label="Change the size list">Edit</button>`
+    :`<span class="muted">No sizes found.</span><button class="link" id="addSizes">Add sizes</button>`;
+  $('#others').hidden=!has||p.sizeIdx==null;
+  $('#dim').setAttribute('aria-pressed',!S.hide);$('#hideB').setAttribute('aria-pressed',S.hide);
+  const doc=$('#doc');doc.classList.toggle('hide',S.hide);
+  doc.hidden=pages;$('#pages').hidden=!pages;$('#viewBtn').setAttribute('aria-pressed',pages);
+  $('#prev').style.visibility=$('#next').style.visibility=$('#noteBtn').style.visibility=pages?'hidden':'';
+  if(pages&&placing)setPlacing(false);
+  if(p===EMPTY)doc.innerHTML='<div class="empty"><p>Open a knitting pattern PDF to get started.</p><label class="open" for="file"><svg viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg>Open a pattern PDF</label></div>';
+  else doc.innerHTML=B.length?B.map((b,i)=>b.h?`<h2 class="b" data-i="${i}">${fmt(b.t,p)}</h2>`:`<p class="b" data-i="${i}">${fmt(b.t,p)}</p>`).join('')
+    :`<p class="empty">No readable text in this PDF, which usually means it’s a scan. Tap the page button above to see the original pages, or tap the pencil to paste the text in.</p>`;
+  if(p!==EMPTY&&!pages){doc.insertAdjacentHTML('beforeend',(p.notes||[]).map(noteHTML).join(''));placeNotes()}
+  if(p.active!=null&&p.active>=B.length)p.active=null;
+  mark();$('#rowNum').innerHTML=`Row<b>${p.row||0}</b>`;
+  if(pages&&$('#pages').dataset.id!==p.id)showPages(p);
+}
+function mark(){
+  const p=cur(),on=new Set();
+  if(p.active!=null){if(p.sec){for(let i=p.active;i<B.length;i++){if(i>p.active&&B[i].h)break;on.add(i)}}else on.add(p.active)}
+  $('#doc').classList.toggle('tracking',on.size>0);
+  $$('#doc .b').forEach((e,i)=>e.classList.toggle('on',on.has(i)));
+}
+function step(d){
+  const p=cur();if(!B.length)return;let i=p.active==null?(d>0?-1:B.length):p.active;
+  if(p.sec&&d>0&&p.active!=null)i=p.active;
+  do i+=d;while(i>=0&&i<B.length&&B[i].h);
+  if(i<0||i>=B.length)return;
+  p.active=i;p.sec=false;save(p);mark();
+  const el=$(`#doc .b[data-i="${i}"]`);if(el)el.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+}
+
+/* original pages */
+let PDF=null;
+const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){io.unobserve(e.target);drawPage(e.target)}}),{rootMargin:'800px 0px'});
+async function drawPage(img){try{
+  const pg=await PDF.getPage(+img.dataset.n),v1=pg.getViewport({scale:1});
+  const sc=Math.min(3,$('#pages').clientWidth*Math.min(2,devicePixelRatio||1)/v1.width),vp=pg.getViewport({scale:sc});
+  const c=document.createElement('canvas');c.width=Math.floor(vp.width);c.height=Math.floor(vp.height);
+  const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);
+  await pg.render({canvasContext:x,viewport:vp}).promise;
+  c.toBlob(b=>{if(b)img.src=URL.createObjectURL(b);c.width=c.height=0},'image/jpeg',.88);
+}catch(e){img.alt='This page could not be drawn.'}}
+async function showPages(p){
+  const box=$('#pages');box.dataset.id=p.id;box.innerHTML='<p class="note">Loading pages…</p>';
+  if(virt(p)){box.innerHTML='<p class="note">The sample has no PDF. Open one of your own from ☰ to see its original pages here, charts and photos included.</p>';return}
+  const data=await pdfData(p);
+  if(box.dataset.id!==p.id)return;
+  if(!data){box.innerHTML='<p class="note">The original PDF isn’t saved on this device. Open the same PDF again from ☰ to see its pages here.</p>';return}
+  try{PDF=await openPdf(data);const v=(await PDF.getPage(1)).getViewport({scale:1});box.innerHTML='';
+    for(let n=1;n<=PDF.numPages;n++){const im=new Image();im.dataset.n=n;im.alt='Page '+n;im.style.aspectRatio=v.width+'/'+v.height;box.append(im);io.observe(im)}
+  }catch(e){box.innerHTML=`<p class="note">${esc(e.message||'Could not open the PDF.')}</p>`}
+}
+
+/* ---------- library & editing ---------- */
+const ago=t=>{if(!t)return'';const d=(Date.now()-t)/6e4;return d<1?'just now':d<60?Math.round(d)+' min ago':d<1440?Math.round(d/60)+' h ago':Math.round(d/1440)+' days ago'};
+function renderList(){
+  const ps=Object.values(S.lib).sort((a,b)=>(b.updated||0)-(a.updated||0)).concat(S.noSample?[]:[SAMPLE]),c=cur();
+  $('#restore').hidden=!S.noSample;
+  $('#list').innerHTML=ps.length?'':'<li class="muted" style="padding:12px 4px">No patterns yet.</li>';
+  $('#list').innerHTML+=ps.map(p=>`<li><button class="del" data-del="${esc(p.id)}" aria-label="Delete ${esc(p.name||'pattern')}"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg></button><button data-open="${esc(p.id)}" class="${p===c?'cur':''}"><span class="t">${esc(p.name||'Untitled')}${p===SAMPLE?' (sample)':''}</span><span class="s">${p.sizeIdx!=null&&p.sizes?'Size '+esc(p.sizes[p.sizeIdx]||''):'No size picked'}${p.updated?' · '+ago(p.updated):''}</span></button></li>`).join('');
+}
+const sheet=(id,show)=>{$(id).hidden=!show;if(id!=='#libSheet')editing=!$('#editSheet').hidden||!$('#sizeSheet').hidden||!$('#yarnSheet').hidden};
+function openEdit(){const p=cur();$('#eName').value=p.name||'';$('#eSizes').value=(p.sizes||[]).join(', ');$('#eText').value=p.text||'';
+  const d=$('#delBtn');d.hidden=virt(p);d.textContent='Delete';d.dataset.arm='';sheet('#editSheet',true)}
+const newId=()=>'p-'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+function toActive(){const p=cur(),el=p.active!=null&&p.view!=='pages'&&$(`#doc .b[data-i="${p.active}"]`);if(el)el.scrollIntoView({block:'center'});else window.scrollTo(0,0)}
+function openP(id){S.cur=id;persist();$('#pages').dataset.id='';render();toActive()}
+
+let toastT=null,undo=null;
+function toast(msg,act){$('#toastMsg').textContent=msg;const b=$('#toastAct');b.hidden=!act;undo=act||null;$('#toast').hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>{$('#toast').hidden=true},act?5000:3500)}
+const busy=m=>{$('#busy').hidden=!m;if(m)$('#busyMsg').textContent=m};
+
+const READER=5;
+async function extract(buf,say){
+  const pdf=await openPdf(buf),pages=[];
+  for(let n=1;n<=pdf.numPages;n++){say&&say(`Reading page ${n} of ${pdf.numPages}…`);
+    const pg=await pdf.getPage(n),vp=pg.getViewport({scale:1}),tc=await pg.getTextContent();
+    pages.push({w:vp.width,h:vp.height,items:tc.items.filter(i=>typeof i.str==='string'&&Math.abs(i.transform[1])<=Math.abs(i.transform[0])*.2).map(i=>({s:i.str,x:i.transform[4],y:vp.height-i.transform[5],h:Math.hypot(i.transform[2],i.transform[3])||i.height||10,w:i.width||0}))})}
+  const text=toText(pages);return{text,tables:toText.tables||[],ycols:toText.ycols||[]};
+}
+async function pdfData(p){let d=null;try{d=await idbGet(p.id)}catch(e){}
+  if(!d&&p.pdfId){try{const r=await fetch('/_blob/'+encodeURIComponent(p.pdfId));if(r.ok){d=await r.arrayBuffer();idbPut(p.id,d).catch(()=>{})}}catch(e){}}
+  return d}
+const reread={};
+async function reRead(p){if(reread[p.id])return;reread[p.id]=1;
+  try{const d=await pdfData(p);if(!d)return;const {text,tables,ycols}=await extract(d);if(!text.trim()||!S.lib[p.id])return;
+    const tch=JSON.stringify(tables)!==JSON.stringify(p.tables||[]),changed=text!==p.text;p.ver=READER;p.tables=tables;p.ycols=ycols;
+    if(changed){p.text=text;p.active=null;p.sec=false}
+    if((changed||tch)&&!p.sizesManual){const nd=detect(text,tables);if(nd.length!==(p.sizes||[]).length)p.sizeIdx=null;p.sizes=nd}
+    save(p);if(cur()===p&&!editing&&!noteEdit)render();if(changed)toast('Updated this pattern with the improved reader.');
+  }catch(e){}}
+async function importPdf(file){
+  busy('Opening '+file.name+'…');
+  try{
+    const buf=await file.arrayBuffer(),{text,tables,ycols}=await extract(buf,busy),id=newId();
+    const p={ver:READER,id,name:file.name.replace(/\.pdf$/i,''),text,tables,ycols,sizes:detect(text,tables),sizeIdx:null,active:null,sec:false,row:0,pdfId:null,view:text.trim()?'text':'pages'};
+    S.lib[id]=p;await idbPut(id,buf).catch(()=>{});save(p);sheet('#libSheet',false);openP(id);
+    toast(p.sizes.length?'Pattern ready. Tap your size up top.':'Pattern ready. No sizes found; add them with the pencil.');
+    if(ASSETS)ASSETS.upload(new Blob([buf],{type:'application/pdf'})).then(r=>{if(r&&r.id&&S.lib[id]){S.lib[id].pdfId=r.id;save(S.lib[id])}}).catch(()=>{});
+  }catch(e){toast('Couldn’t read that PDF: '+(e&&e.message||'unknown error'))}
+  finally{busy(null);$('#file').value=''}
+}
+
+
+/* ---------- sticky notes ---------- */
+const COLORS=[['#fff3a8','Yellow'],['#ffd3de','Pink'],['#cfe6ff','Blue'],['#d3f2c8','Green'],['#e5dcff','Lavender'],['#ffdcb8','Orange']];
+let placing=false,noteEdit=false,drag=null;
+const findNote=id=>(cur().notes||[]).find(n=>n.id===id);
+function noteHTML(n){
+  const min=!!n.min,pre=(n.text||'').trim().split('\n')[0].slice(0,40)||'Note';
+  return `<div class="stk${min?' min':''}" data-n="${esc(n.id)}" style="--nc:${esc(n.c||COLORS[0][0])}">
+  <div class="nh"><span class="grip" title="Drag to move"><svg viewBox="0 0 24 24"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>${min?`<i>${esc(pre)}</i>`:''}</span>
+  ${min?'':`<button type="button" class="ncol" aria-label="Change colour"><span class="dot"></span></button>`}
+  <button type="button" class="nmin" aria-label="${min?'Open note':'Shrink note'}"><svg class="i" viewBox="0 0 24 24">${min?'<path d="M5 12h14M12 5v14"/>':'<path d="M5 12h14"/>'}</svg></button>
+  ${min?'':`<button type="button" class="ndel" aria-label="Delete note"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>`}</div>
+  <div class="sw" hidden>${COLORS.map(([c,l])=>`<button type="button" data-c="${c}" aria-label="${l}" aria-pressed="${(n.c||COLORS[0][0])===c}" style="background:${c}"></button>`).join('')}</div>
+  <textarea rows="2" placeholder="Type a note…" aria-label="Note text">${esc(n.text||'')}</textarea></div>`;
+}
+function grow(t){t.style.height='auto';t.style.height=t.scrollHeight+'px'}
+function placeNotes(){
+  const doc=$('#doc'),W=doc.clientWidth,p=cur(),bs=$$('#doc .b');
+  $$('#doc .stk').forEach(el=>{const n=findNote(el.dataset.n);if(!n)return;
+    const blk=bs[Math.min(n.b||0,bs.length-1)],top=(blk?blk.offsetTop:0)+(n.dy||0)*S.font;
+    el.style.top=Math.max(0,top)+'px';el.style.left=Math.max(0,Math.min(W-el.offsetWidth,(n.x||0)*W))+'px';
+    const t=el.querySelector('textarea');if(t)grow(t)});
+}
+function anchorAt(y){const bs=$$('#doc .b');let k=0;for(let i=0;i<bs.length;i++){if(bs[i].offsetTop<=y)k=i;else break}
+  return{b:k,dy:(y-(bs[k]?bs[k].offsetTop:0))/S.font}}
+function setPlacing(on){placing=on;$('#doc').classList.toggle('placing',on);$('#noteBtn').setAttribute('aria-pressed',on);
+  if(on)toast('Tap the pattern where you’d like the note.');else if(!undo)$('#toast').hidden=true}
+function addNote(e){
+  const p=cur(),doc=$('#doc'),r=doc.getBoundingClientRect(),y=e.clientY-r.top,x=e.clientX-r.left;
+  const n=Object.assign({id:'n'+Date.now().toString(36),text:'',c:S.noteColor||COLORS[0][0],x:Math.max(0,x-20)/r.width},anchorAt(y));
+  (p.notes=p.notes||[]).push(n);setPlacing(false);save(p);
+  doc.insertAdjacentHTML('beforeend',noteHTML(n));placeNotes();
+  const t=doc.querySelector(`.stk[data-n="${n.id}"] textarea`);if(t)t.focus();
+}
+const doc0=$('#doc');
+doc0.addEventListener('click',e=>{const el=e.target.closest('.stk');if(!el)return;const p=cur(),n=findNote(el.dataset.n);if(!n)return;
+  if(e.target.closest('.ndel')){const i=p.notes.indexOf(n);p.notes.splice(i,1);save(p);el.remove();
+    toast('Note deleted.',()=>{p.notes.splice(i,0,n);save(p);render()});return}
+  if(e.target.closest('.ncol')){const sw=el.querySelector('.sw');sw.hidden=!sw.hidden;return}
+  const c=e.target.closest('[data-c]');if(c){n.c=S.noteColor=c.dataset.c;persist();save(p);el.style.setProperty('--nc',n.c);
+    el.querySelectorAll('[data-c]').forEach(b=>b.setAttribute('aria-pressed',b===c));el.querySelector('.sw').hidden=true;return}
+  if(e.target.closest('.nmin')){n.min=!n.min;save(p);el.outerHTML=noteHTML(n);placeNotes();return}
+});
+doc0.addEventListener('input',e=>{const t=e.target.closest('.stk textarea');if(!t)return;const n=findNote(t.closest('.stk').dataset.n);if(!n)return;n.text=t.value;grow(t);save(cur())});
+doc0.addEventListener('focusin',e=>{if(e.target.closest('.stk textarea'))noteEdit=true});
+doc0.addEventListener('focusout',e=>{if(e.target.closest('.stk textarea'))noteEdit=false});
+doc0.addEventListener('pointerdown',e=>{const h=e.target.closest('.stk .nh');if(!h||e.target.closest('button'))return;
+  const el=h.parentElement;drag={el,sx:e.clientX,sy:e.clientY,l:el.offsetLeft,t:el.offsetTop,moved:false};
+  try{h.setPointerCapture(e.pointerId)}catch(x){}e.preventDefault()});
+doc0.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.sx,dy=e.clientY-drag.sy;
+  if(!drag.moved&&Math.abs(dx)+Math.abs(dy)<5)return;drag.moved=true;drag.el.classList.add('drag');
+  const W=doc0.clientWidth;drag.el.style.left=Math.max(0,Math.min(W-drag.el.offsetWidth,drag.l+dx))+'px';drag.el.style.top=Math.max(0,drag.t+dy)+'px'});
+const endDrag=()=>{if(!drag)return;const d=drag;drag=null;d.el.classList.remove('drag');const p=cur(),n=findNote(d.el.dataset.n);if(!n)return;
+  if(d.moved){Object.assign(n,anchorAt(d.el.offsetTop),{x:d.el.offsetLeft/doc0.clientWidth});save(p)}
+  else if(n.min){n.min=false;save(p);d.el.outerHTML=noteHTML(n);placeNotes()}};
+doc0.addEventListener('pointerup',endDrag);doc0.addEventListener('pointercancel',endDrag);
+new ResizeObserver(()=>{if(!drag)placeNotes()}).observe(doc0);
+$('#noteBtn').onclick=()=>setPlacing(!placing);
+
+
+/* ---------- yarn calculator ---------- */
+const YD=0.9144,toM=(v,u)=>u==='yd'?v*YD:v,fromM=(v,u)=>u==='yd'?v/YD:v;
+const fmtN=n=>Math.round(n).toLocaleString();
+function yNum(x){x=String(x).replace(/,(?=\d{3}\b)/g,'').replace(/½/g,'.5').replace(/¼/g,'.25').replace(/¾/g,'.75');
+  const v=x.split(/[-–]/).map(t=>parseFloat(t)).filter(n=>!isNaN(n));return v.length?Math.max(...v):NaN}
+const LU=u=>/^y/i.test(u)?'yd':'m';
+const RAT1=/(\d+(?:[.,]\d+)?)\s*(?:g|grams?)\b\s*(?:balls?|skeins?|hanks?)?\s*(?:=|\/|:|;|,|–|-|per|is|has|of)?\s*(?:approx\.?|about|ca\.?|~)?\s*(\d[\d,]*(?:\.\d+)?)\s*(m|metres?|meters?|yds?|yards?)\b/gi;
+const RAT2=/(\d[\d,]*(?:\.\d+)?)\s*(m|metres?|meters?|yds?|yards?)\s*(?:\/|per|=|in|to|:)\s*(?:a\s*)?(\d+(?:[.,]\d+)?)\s*(?:g|grams?)\b/gi;
+function ratios(t,base){const out=[];let m;RAT1.lastIndex=0;while((m=RAT1.exec(t)))out.push({i:base+m.index,g:yNum(m[1]),l:yNum(m[2]),u:LU(m[3])});
+  RAT2.lastIndex=0;while((m=RAT2.exec(t)))out.push({i:base+m.index,g:yNum(m[3]),l:yNum(m[1]),u:LU(m[2])});return out.filter(r=>r.g>0&&r.l>0).sort((a,b)=>a.i-b.i)}
+function yarnOptions(p){
+  const k=p.sizeIdx,N=(p.sizes||[]).length,opts=[];if(k==null||!N)return opts;
+  const text=String(p.text||''),all=ratios(text,0);
+  for(const c of p.ycols||[]){if(c.vals.length!==N)continue;const v=yNum(c.vals[k]);if(!(v>0))continue;const h=c.hdr;
+    if(/yard|yds/i.test(h))opts.push({name:'Size table',kind:'yd',amt:v,how:`From the pattern’s size table: ${fmtN(v)} yards.`});
+    else if(/metre|meter|length/i.test(h))opts.push({name:'Size table',kind:'m',amt:v,how:`From the pattern’s size table: ${fmtN(v)} metres.`});
+    else if(/balls?|skeins?|hanks?/i.test(h))opts.push({name:'Size table',kind:'balls',amt:v,ball:all[0],how:`From the pattern’s size table: ${v} balls.`});
+    else opts.push({name:'Size table',kind:'g',amt:v,ratio:all[0],how:`From the pattern’s size table: ${fmtN(v)} g.`})}
+  let pos=0;
+  for(const b of text.split(/\n\s*\n/)){const base=text.indexOf(b,pos);pos=base+b.length;const rs=ratios(b,base);
+    groups(b,(m,v,tk)=>{if(v.length!==N)return;const end=m.index+m[0].length,after=b.slice(end,end+60),last=v[v.length-1];
+      let kind=null;
+      if(/\d\s?g$/.test(last)||/^\s*(?:g|grams?)\b/i.test(after))kind='g';
+      else if(/\d\s?(?:yds?)$/.test(last)||/^\s*(?:yds?|yards?)\b/i.test(after))kind='yd';
+      else if(/\d\s?m$/.test(last)||/^\s*(?:m|metres?|meters?)\b/i.test(after))kind='m';
+      else if(/^\s*(?:x\s*)?(?:\d+\s*g\s*)?(?:balls?|skeins?|hanks?|cakes?)\b/i.test(after))kind='balls';
+      if(!kind)return;const amt=yNum(v[k].replace(/\s?(?:g|m|yds?)$/,''));if(!(amt>0))return;
+      const r=rs.find(r=>r.i>=base+end)||rs.filter(r=>r.i<base+m.index).pop()||all[0];
+      let name=after.replace(/^\s*(?:x\s*)?(?:\d+\s*g\s*)?(?:(?:g|grams?|m|metres?|meters?|yds?|yards?)\b|(?:balls?|skeins?|hanks?|cakes?)(?:\(s\)|\b))\.?\s*(?:of\s+)?(?:each\s+)?/i,'')
+        .replace(/^\/\s*\d[\d,.]*\s*\([^)]*\)\s*(?:g|m|metres?|meters?|yds?|yards?)\b\s*/i,'').split(/[(.,;\[]|\s\d/)[0].trim();
+      name=name.replace(/\s+(?:or|and|plus|with)$/i,'');
+      if(name.length<2||/^\d/.test(name))name=(b.match(/^([A-Z][A-Za-z ]{1,24}):/)||[,'Yarn'])[1];
+      const o={name:name.slice(0,40),kind,amt};
+      if(kind==='g'){o.ratio=r;o.how=`From the pattern: ${fmtN(amt)} g${r?`, with ${r.g} g = ${fmtN(r.l)} ${r.u==='yd'?'yards':'metres'}`:''}.`}
+      else if(kind==='balls'){const bl=after.match(/(?:of|at|x|,)\s*(\d[\d,]*)\s*(m|metres?|meters?|yds?|yards?)\b/i);
+        const bb=b.match(/(\d[\d,]*(?:\.\d+)?)\s*(yds?|yards?|metres?|meters?|m)\b(?!\s*[(\[])/i);
+        o.ball=bl?{l:yNum(bl[1]),u:LU(bl[2])}:r?{l:r.l,u:r.u}:bb&&b.indexOf(bb[0])<m.index?{l:yNum(bb[1]),u:LU(bb[2])}:null;o.how=`From the pattern: ${amt} balls${o.ball?` of ${fmtN(o.ball.l)} ${o.ball.u==='yd'?'yards':'metres'}`:''}.`}
+      else o.how=`From the pattern: ${fmtN(amt)} ${kind==='yd'?'yards':'metres'}.`;
+      opts.push(o)});
+    if(!opts.some(o=>o.name==='Ball table')&&/\b(balls?|skeins?|hanks?)\b/i.test(b)){const tk=b.split(/\s+/);let run=[];
+      for(const t of tk.concat('#')){if(/^\d+(?:\.\d+)?$/.test(t))run.push(t);else{if(run.length===N){const amt=yNum(run[k]);opts.push({name:'Ball table',kind:'balls',amt,ball:rs[0]||all[0]||null,how:`From the pattern: ${amt} balls.`});break}run=[]}}}
+  }
+  const seen=new Set(),fam=o=>o.kind==='m'||o.kind==='yd'?'len':o.kind;
+  return opts.filter(o=>{const key=o.name+'|'+fam(o);if(seen.has(key))return false;seen.add(key);return true})
+    .sort((a,b)=>(fam(a)==='balls')-(fam(b)==='balls'));
+}
+const optLabel=o=>`${o.name} · ${o.kind==='balls'?o.amt+' ball'+(o.amt===1?'':'s'):fmtN(o.amt)+' '+(o.kind==='yd'?'yd':o.kind)}`;
+let yOpts=[];
+const Y=()=>{const p=cur();return p.yarn=p.yarn||{}};
+function openYarn(){const p=cur(),y=Y();yOpts=yarnOptions(p);
+  if(y.opt==null||y.opt>=yOpts.length)y.opt=0;
+  if(yOpts.length&&y.k!==p.sizeIdx)fillFrom(yOpts[y.opt]);
+  $('#ySize').textContent=p.sizeIdx==null?'Pick your size first (top of the pattern) and I’ll fill in what the pattern says. You can also type the amounts in yourself.':`For size ${p.sizes[p.sizeIdx]}.`;
+  $('#ySrc').innerHTML=yOpts.length>1?yOpts.map((o,i)=>`<button type="button" class="chip" data-o="${i}" aria-pressed="${i===y.opt}">${esc(optLabel(o))}</button>`).join(''):'';
+  ['yAmt','yRg','yRl','yBl','yBuy'].forEach(id=>{const v=y[{yAmt:'amt',yRg:'rg',yRl:'rl',yBl:'bl',yBuy:'buy'}[id]];$('#'+id).value=v==null||isNaN(v)?'':v});
+  $('#yKind').value=y.kind||'g';$('#yRu').value=y.ru||'m';$('#yBu').value=y.bu||'m';$('#yBuyU').value=y.buyU||'m';$('#yExtra').checked=!!y.extra;
+  $('#yHow').textContent=yOpts.length&&y.k===p.sizeIdx&&!y.edited?yOpts[y.opt].how:(yOpts.length?'':'I couldn’t find the yarn amount in this pattern, so type it in from the materials section.');
+  calcYarn();sheet('#yarnSheet',true)}
+function fillFrom(o){const p=cur(),y=Y();Object.assign(y,{k:p.sizeIdx,amt:o.amt,kind:o.kind,edited:false});
+  if(o.ratio)Object.assign(y,{rg:o.ratio.g,rl:o.ratio.l,ru:o.ratio.u});if(o.ball)Object.assign(y,{bl:o.ball.l,bu:o.ball.u})}
+function calcYarn(){const y=Y(),k=y.kind||'g';
+  $('#yRatio').hidden=k!=='g';$('#yBall').hidden=k!=='balls';
+  let need=NaN;const a=+y.amt;
+  if(a>0){if(k==='m'||k==='yd')need=toM(a,k);else if(k==='g'&&y.rg>0&&y.rl>0)need=a/y.rg*toM(+y.rl,y.ru||'m');else if(k==='balls'&&y.bl>0)need=a*toM(+y.bl,y.bu||'m')}
+  const ok=need>0,res=$('#yRes');
+  const pu=y.buy>0?(y.buyU||'m'):(k==='yd'||(k==='g'&&y.ru==='yd')||(k==='balls'&&y.bu==='yd')?'yd':'m'),two=v=>pu==='yd'?`${fmtN(v/YD)} yd</b> (${fmtN(v)} m)`:`${fmtN(v)} m</b> (${fmtN(v/YD)} yd)`;
+  $('#yNeed').innerHTML=ok?`You need about <b>${two(need)} of yarn.`:k==='g'?'Add how many metres or yards are in a given weight of the pattern yarn (it’s usually next to the yarn name).':k==='balls'?'Add how long one ball of the pattern yarn is. It’s on the ball band or the yarn maker’s website.':'';
+  const buy=toM(+y.buy,y.buyU||'m');
+  if(ok&&buy>0){const tot=need*(y.extra?1.1:1),n=tot/buy;res.className='yres';
+    res.innerHTML=`<span class="ybig">Buy ${Math.ceil(n-1e-9)} ball${Math.ceil(n-1e-9)===1?'':'s'}</span> ${n.toFixed(1)} balls of ${fmtN(fromM(buy,y.buyU||'m'))} ${y.buyU==='yd'?'yd':'m'} cover ${pu==='yd'?fmtN(tot/YD)+' yd':fmtN(tot)+' m'}${y.extra?' (with 10% extra)':''}.`}
+  else{res.className='yres wait';res.innerHTML=`<span class="ybig">${ok?'Now add the yarn you want to buy':'Fill in step 1'}</span>`}
+}
+$('#yarnBtn').onclick=openYarn;
+$('#ySrc').addEventListener('click',e=>{const c=e.target.closest('[data-o]');if(!c)return;const y=Y();y.opt=+c.dataset.o;y.k=null;save(cur());openYarn()});
+$('#yarnForm').addEventListener('input',e=>{const y=Y(),id=e.target.id,map={yAmt:'amt',yRg:'rg',yRl:'rl',yBl:'bl',yBuy:'buy',yKind:'kind',yRu:'ru',yBu:'bu',yBuyU:'buyU'};
+  if(id==='yExtra')y.extra=e.target.checked;else if(map[id]){const v=e.target.value;y[map[id]]=e.target.tagName==='SELECT'?v:(v===''?null:+v)}
+  if(['yAmt','yRg','yRl','yBl','yKind','yRu','yBu'].includes(id)){y.edited=true;$('#yHow').textContent=''}
+  save(cur());calcYarn()});
+$('#yarnForm').addEventListener('submit',e=>e.preventDefault());
+
+/* ---------- events ---------- */
+$('#doc').addEventListener('click',e=>{if(e.target.closest('.stk'))return;if(placing){addNote(e);return}const el=e.target.closest('.b');if(!el)return;const i=+el.dataset.i,p=cur(),h=!!B[i].h;
+  if(p.active===i&&!!p.sec===h)p.active=null;else{p.active=i;p.sec=h}save(p);mark()});
+$('#next').onclick=()=>step(1);$('#prev').onclick=()=>step(-1);
+$('#plus').onclick=()=>{const p=cur();p.row=(p.row||0)+1;save(p);$('#rowNum').innerHTML=`Row<b>${p.row}</b>`};
+$('#minus').onclick=()=>{const p=cur();p.row=Math.max(0,(p.row||0)-1);save(p);$('#rowNum').innerHTML=`Row<b>${p.row}</b>`};
+$('#rowNum').onclick=()=>{const p=cur(),old=p.row||0;if(!old)return;p.row=0;save(p);render();toast('Row counter reset.',()=>{p.row=old;save(p);render()})};
+$('#toastAct').onclick=()=>{if(undo)undo();$('#toast').hidden=true};
+$('#fdec').onclick=()=>{S.font=Math.max(14,S.font-2);saveSettings();render()};
+$('#finc').onclick=()=>{S.font=Math.min(40,S.font+2);saveSettings();render()};
+$('#viewBtn').onclick=()=>{const p=cur();p.view=p.view==='pages'?'text':'pages';save(p);render();window.scrollTo(0,0)};
+let pickK=null;
+const splitSizes=v=>v.split(',').map(s=>s.trim()).filter(Boolean);
+function drawPick(){const n=splitSizes($('#sNames').value);if(pickK!=null&&pickK>=n.length)pickK=null;
+  $('#sPick').innerHTML=n.length?n.map((s,i)=>`<button type="button" class="chip" data-p="${i}" aria-pressed="${pickK===i}">${esc(s)}</button>`).join(''):'<span class="muted">Type the sizes above first.</span>'}
+function openSizes(){const p=cur();$('#sNames').value=(p.sizes||[]).join(', ');pickK=p.sizeIdx??null;drawPick();sheet('#sizeSheet',true);if(!(p.sizes||[]).length)$('#sNames').focus()}
+$('#sNames').addEventListener('input',drawPick);
+$('#sPick').addEventListener('click',e=>{const c=e.target.closest('[data-p]');if(!c)return;pickK=+c.dataset.p;drawPick()});
+$('#sAuto').onclick=()=>{$('#sNames').value=detect(cur().text,cur().tables).join(', ');drawPick()};
+$('#sizeForm').addEventListener('submit',e=>{e.preventDefault();let p=cur();
+  if(p===SAMPLE){const id=newId();p=S.lib[id]=Object.assign({},SAMPLE,{id});S.cur=id}
+  const n=splitSizes($('#sNames').value),auto=detect(p.text,p.tables);
+  p.sizes=n;p.sizesManual=n.join('|')!==auto.join('|');p.sizeIdx=pickK!=null&&pickK<n.length?pickK:null;
+  save(p);sheet('#sizeSheet',false);render()});
+$('#sizes').addEventListener('click',e=>{if(e.target.closest('#addSizes')){openSizes();return}
+  const c=e.target.closest('[data-k]');if(!c)return;const p=cur();p.sizeIdx=c.dataset.k==='all'?null:+c.dataset.k;save(p);render();if(!undo)$('#toast').hidden=true});
+$('#dim').onclick=()=>{S.hide=false;saveSettings();render()};$('#hideB').onclick=()=>{S.hide=true;saveSettings();render()};
+$('#libBtn').onclick=()=>{renderList();sheet('#libSheet',true)};
+$('#editBtn').onclick=openEdit;
+$$('[data-close]').forEach(b=>b.addEventListener('click',()=>{sheet('#libSheet',false);sheet('#editSheet',false);sheet('#sizeSheet',false);sheet('#yarnSheet',false)}));
+$$('.sheet').forEach(s=>s.addEventListener('click',e=>{if(e.target===s)sheet('#'+s.id,false)}));
+$('#list').addEventListener('click',e=>{const d=e.target.closest('[data-del]');
+  if(d){const id=d.dataset.del,p=id==='sample'?SAMPLE:S.lib[id];if(!p)return;
+    if(!d.classList.contains('arm')){$$('#list .arm').forEach(x=>{x.classList.remove('arm');x.querySelector('span')&&x.querySelector('span').remove()});d.classList.add('arm');d.insertAdjacentHTML('beforeend','<span>Delete</span>');return}
+    if(p===SAMPLE){S.noSample=true;saveSettings()}else removeP(p);
+    renderList();render();toast(`Deleted “${p.name}”.`);return}
+  const b=e.target.closest('[data-open]');if(!b)return;sheet('#libSheet',false);openP(b.dataset.open==='sample'?null:b.dataset.open)});
+$('#file').addEventListener('change',e=>{const f=e.target.files&&e.target.files[0];if(f)importPdf(f)});
+$('#restore').onclick=()=>{S.noSample=false;saveSettings();renderList()};
+$('#pasteBtn').onclick=()=>{const id=newId();S.lib[id]={id,name:'New pattern',text:'',sizes:[],sizeIdx:null,active:null,sec:false,row:0,view:'text'};sheet('#libSheet',false);openP(id);openEdit();$('#eText').focus()};
+$('#editForm').addEventListener('submit',e=>{e.preventDefault();let p=cur();
+  if(p===SAMPLE){const id=newId();p=S.lib[id]=Object.assign({},SAMPLE,{id});S.cur=id}
+  p.name=$('#eName').value.trim()||'Untitled pattern';if($('#eText').value!==p.text)p.textEdited=true;p.text=$('#eText').value;
+  const sz=$('#eSizes').value.split(',').map(s=>s.trim()).filter(Boolean);p.sizes=sz.length?sz:detect(p.text,p.tables);p.sizesManual=sz.length>0&&sz.join('|')!==detect(p.text,p.tables).join('|');
+  if(p.sizeIdx!=null&&p.sizeIdx>=p.sizes.length)p.sizeIdx=null;
+  save(p);sheet('#editSheet',false);render()});
+$('#delBtn').onclick=e=>{const b=e.currentTarget,p=cur();if(virt(p))return;
+  if(!b.dataset.arm){b.dataset.arm='1';b.textContent='Tap again to delete';return}
+  removeP(p);sheet('#editSheet',false);render();toast('Pattern deleted.')};
+function removeP(p){delete S.lib[p.id];if(S.cur===p.id)S.cur=null;persist();idbDel(p.id).catch(()=>{});clearTimeout(timers[p.id]);
+  if(COL)COL.doc(p.id).delete().catch(()=>{});if(ASSETS&&p.pdfId)ASSETS.delete(p.pdfId).catch(()=>{})}
+document.addEventListener('keydown',e=>{if(editing||!$('#libSheet').hidden||/INPUT|TEXTAREA/.test(e.target.tagName))return;
+  if(e.key==='ArrowDown'||e.key==='ArrowRight'||e.key===' '){e.preventDefault();step(1)}else if(e.key==='ArrowUp'||e.key==='ArrowLeft'){e.preventDefault();step(-1)}});
+
+render();requestAnimationFrame(toActive);
+}
+</script>
+</body>
+</html>
