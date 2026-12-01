@@ -86,6 +86,7 @@ h2.b{font:600 1.22em/1.2 Fraunces,Georgia,serif;margin-top:.9em;padding-top:.3em
 #doc.tracking .b:not(.on){opacity:.3}
 .b.on{background:var(--tape);box-shadow:inset 5px 0 0 var(--tapeEdge)}
 .g .ot{opacity:.32}
+.lk{color:inherit;text-decoration:underline;text-decoration-color:var(--tapeEdge);text-decoration-thickness:2px;text-underline-offset:3px;overflow-wrap:anywhere}
 .me{background:var(--meBg);color:var(--me);border-radius:5px;padding:0 .18em;font-weight:700;white-space:nowrap}
 .hide .g .ot{display:none}
 .empty{text-align:center;color:var(--muted);padding:40px 16px}
@@ -313,16 +314,22 @@ let B=[];
 /* two styles: "12 (14, 16) [18, 20]"  and alternating "12 (14) 16 (18) 20" */
 const FR='[½¼¾⅓⅔⅛⅜⅝⅞]', N1=`\\d+(?:[.,]\\d+)?(?:\\s?${FR}|\\s\\d\\/\\d)?`;
 const NUM=`${N1}(?:\\s?[-–]\\s?${N1})?(?:st|nd|rd|th)?|${FR}`;
-const LBL='\\d?XL|\\d+X|X{0,4}[SML]';
-const UNIT='(?:\\s?(?:"|”|″|cm|mm|in|m|g|yds?|sts?|rows?|rnds?)(?![A-Za-z]))?';
-const T=`(?:(?:${LBL})(?![A-Za-z])|(?:${NUM})${UNIT}|[-–—](?![\\d])|x(?![A-Za-z\\d]))`, L=`${T}(?:\\s*[,;:\\/]\\s*${T})*`;
+const LBL='\\d+T(?:-\\d+T)?|\\d?XL|\\d+X|X{0,4}[SML]|NB|[Nn]ewborn|[Pp]reemie';
+const UNIT='(?:\\s?(?:"|”|″|cm|mm|in|months?|mos?|mths?|years?|yrs?|yo|yr|y|m|g|yds?|sts?|rows?|rnds?)(?![A-Za-z]))?';
+const T=`(?:(?:${LBL})(?![A-Za-z])|(?:${NUM})${UNIT}|[-–—](?!\\s*\\d)|x(?![A-Za-z\\d]))`, L=`${T}(?:\\s*(?:\\/\\/|[,;:\\/]|-)\\s*${T})*`;
 const ALT=`${T}(?:\\s*[(\\[]\\s*${T}\\s*[)\\]]\\s+${T})+(?:\\s*[(\\[]\\s*${T}\\s*[)\\]])?`;
-const LIST=`${T}\\s*[(\\[{]\\s*${L}\\s*[)\\]}](?:\\s*[\\[{]\\s*${L}\\s*[\\]}])?`;
+const LIST=`${T}\\s*,?\\s*[(\\[{]\\s*${L}\\s*[)\\]}](?:\\s*[\\[{]\\s*${L}\\s*[\\]}])?`;
 const SEP=`${T}\\s*([\\/:])\\s*${T}(?:\\s*\\3\\s*${T})+(?![\\d/:])`;
-const GRP=new RegExp(`(^|[^\\d.,½¼¾/:])(${ALT}|${LIST}|${SEP})`,'g');
+const GRP=new RegExp(`(^|[A-Za-z]\\/|[^\\d.,½¼¾/:])(${ALT}|${LIST}|${SEP})`,'g');
 const TG=new RegExp(T,'g');
 function groups(text,fn){GRP.lastIndex=0;let m;while((m=GRP.exec(text))){const s=m[2],tk=[];let t;TG.lastIndex=0;
-  while((t=TG.exec(s))){if(!t[0])break;tk.push({v:t[0].trim(),i:t.index,e:t.index+t[0].length})}fn(m,tk.map(x=>x.v),tk)}}
+  while((t=TG.exec(s))){if(!t[0])break;tk.push({v:t[0].trim(),i:t.index,e:t.index+t[0].length})}
+  let alt=null;
+  if(/[(\[]\s*[\d½¼¾.,]+\s*-\s*[\d½¼¾.,]+\s*-\s*[\d½¼¾.,]+/.test(s)&&!/,\s/.test(s)){const a=[];tk.forEach((x,i)=>{const c=x.v.match(/^([\d½¼¾.,]+)\s*-\s*([\d½¼¾.,]+)$/);
+    if(i&&c){const off=s.indexOf('-',x.i);a.push({v:c[1],i:x.i,e:x.i+c[1].length},{v:c[2],i:s.indexOf(c[2],off),e:x.e})}else a.push(x)});alt={v:a.map(x=>x.v),tk:a}}
+  else if(tk.slice(1).some(x=>/^\d+,\d+$/.test(x.v))){const a=[];tk.forEach((x,i)=>{const c=x.v.match(/^(\d+),(\d+)$/);
+    if(i&&c){const off=s.indexOf(',',x.i);a.push({v:c[1],i:x.i,e:off},{v:c[2],i:off+1,e:x.e})}else a.push(x)});alt={v:a.map(x=>x.v),tk:a}}
+  const lim=GRP.lastIndex;fn(m,tk.map(x=>x.v),tk,alt);GRP.lastIndex=lim}}
 const SZL=/^(?:\d?XL|\d+X|X{0,4}[SML])$/;
 /* a row of size names with no brackets, e.g. a size table: "0-3 3-6 6-9 ... months months ... years" */
 const LT=/^(?:\d+(?:[.,]\d+)?(?:[½¼¾])?(?:-\d+(?:[.,]\d+)?(?:[½¼¾])?)?(?:cm|in|”|")?|\d?XL|\d+X|X{0,4}[SML]|NB|newborn|preemie)$/i;
@@ -354,50 +361,106 @@ function sizeColumns(segs){
   return out;
 }
 /* number columns in a table with a yarn heading, e.g. "Yardage / 300 / 350 / ..." */
+/* "fill in the blank" pattern charts: a header row of sizes, then rows "A  Pick Up Along Collar  42 42 42 ..." */
+function chartRows(rows,chart){
+  const V=/^(?:[-–—]|\d+(?:[.,]\d+)?(?:in|cm|"|”)?)$/;let last=null;
+  for(const r of rows){const tk=r.its.map(i=>i.s).join(' ').replace(/\s+/g,' ').trim().split(' ');
+    let j=tk.length;while(j>0&&V.test(tk[j-1]))j--;const vals=tk.slice(j),pre=tk.slice(0,j);
+    if(vals.length<3){last=null;continue}
+    const unit=/^(in|cm)$/i.test(pre[pre.length-1]||'')?pre.pop().toLowerCase():null;
+    if(!chart.sizes&&/\b(bust|chest|size|to fit)\b/i.test(pre.join(' '))){chart.sizes=vals;chart.unit=unit;chart.N=vals.length;last={hdr:1};continue}
+    if(!chart.N||vals.length!==chart.N){last=null;continue}
+    if(pre.length===0&&unit&&last){if(last.hdr)chart.alt=vals;else{last.alt=vals;last.au=unit}continue}
+    if(/^[A-Z]{1,2}$/.test(pre[0]||'')&&pre.length>1&&!chart.L[pre[0]]){last=chart.L[pre[0]]={label:pre.slice(1).join(' ').slice(0,40),v:vals,u:unit};continue}
+    last=null}
+}
+function yarnRows(rows){const out=[],V=/^\d[\d,]*(?:\.\d+)?$/;
+  for(const r of rows){const tk=r.its.map(i=>i.s).join(' ').replace(/\s+/g,' ').trim().split(' ');let bs=0,bl=0;
+    for(let i=0;i<tk.length;){if(V.test(tk[i])){let j=i;while(j<tk.length&&V.test(tk[j]))j++;if(j-i>bl){bl=j-i;bs=i}i=j}else i++}
+    const vals=tk.slice(bs,bs+bl),hdr=(tk.slice(0,bs).join(' ')+' '+tk.slice(bs+bl).join(' ')).trim();
+    if(vals.length>=3&&/\b(met(?:re|er)s?|yards?|yds|yardage|meterage|metreage|skeins?|balls?|hanks?|grams?)\b/i.test(hdr.replace(/\([^)]*\)/g,' ')))out.push({hdr:hdr.slice(-60),vals,row:1})}
+  return out}
 function numColumns(segs){
   const NC=/^\d[\d,]*(?:\.\d+)?$/,c=segs.filter(s=>NC.test(s.t.trim())),cols=[],out=[];
   for(const s of c){const cx=(s.x0+s.x1)/2,k=cols.find(k=>Math.abs(k.x1-s.x1)<4||Math.abs(k.cx-cx)<6);if(k)k.s.push(s);else cols.push({x1:s.x1,cx,s:[s]})}
   for(const k of cols){const a=k.s.sort((p,q)=>p.y-q.y);let run=[a[0]];
     const end=()=>{if(run.length<3)return;const f=run[0];
       const hd=segs.filter(h=>!NC.test(h.t.trim())&&h.y<f.y&&f.y-h.y<f.h*5&&h.x0<f.x1+10&&h.x1>f.x0-10).sort((p,q)=>p.y-q.y).map(h=>h.t.trim()).join(' ').replace(/-\s+/g,'');
-      if(/yard|yds|metre|meter|length|\bg\b|gram|weight|balls?|skeins?|hanks?/i.test(hd))out.push({hdr:hd.slice(0,40),vals:run.map(r=>r.t.trim())})};
+      if(/\b(?:yardage|yards?|yds|metres|meters|metreage|meterage|g|grams|balls?|skeins?|hanks?)\b/i.test(hd))out.push({hdr:hd.slice(0,40),vals:run.map(r=>r.t.trim())})};
     for(let i=1;i<a.length;i++){if(a[i].y-a[i-1].y<a[i].h*3.5)run.push(a[i]);else{end();run=[a[i]]}}end()}
   return out;
 }
 const CA=/child\s*\(\s*adult\s*\)/i;
-const isChild=l=>/\b(mo|mos|mths?|months?|yrs?|years?|baby|child|kids?|toddler)\b/i.test(l)||/^(nb|newborn|preemie)$/i.test(l);
-function detect(text,tables){
-  const cnt={};groups(text,(m,v)=>{cnt[v.length]=(cnt[v.length]||0)+1});
-  let n=0,best=0;for(const k in cnt)if(cnt[k]>best){best=cnt[k];n=+k}
+const isChild=l=>/\b(mo|mos|mths?|months?|yrs?|years?|baby|child|kids?|toddler)\b/i.test(l)||/^(nb|newborn|preemie)$/i.test(l)||/^\d+T\b/.test(l);
+const UNAME=u=>/^(?:months?|mos?|mths?|m)$/i.test(u)?'mo':/^(?:years?|yrs?|yo|yr|y)$/i.test(u)?'yrs':/^cm$/i.test(u)?'cm':'”';
+function normLabels(v){
+  const sp=v.map(x=>{const m=String(x).trim().match(/^(.*?\d)\s?(months?|mos?|mths?|m|years?|yrs?|yo|yr|y|cm|in|"|”|″)$/i);return m?{n:m[1],u:UNAME(m[2])}:{n:String(x).trim(),u:null}});
+  if(!sp.some(x=>x.u))return v.map(x=>String(x).trim().replace(/^newborn$/i,'Newborn'));
+  return sp.map((x,i)=>{let u=x.u;if(!u&&/\d$/.test(x.n)){for(let j=i+1;j<sp.length&&!u;j++)u=sp[j].u;for(let j=i-1;j>=0&&!u;j--)u=sp[j].u}
+    return !u||!/\d$/.test(x.n)?x.n.replace(/^newborn$/i,'Newborn'):u==='”'?x.n+'”':x.n+' '+u});
+}
+function detect(text,tables,chart){
+  if(chart&&chart.sizes&&chart.sizes.length>1&&Object.keys(chart.L||{}).length>=3)return normLabels(chart.sizes.map(x=>chart.unit==='in'?x+'”':chart.unit==='cm'?x+' cm':x));
+  return normLabels(detect0(text,tables)||[]);
+}
+function detect0(text,tables){
+  text=String(text).replace(/(\bsizes?\s*:?\s*)((?:x{0,3}[sml]|\d?x{1,3}l)\s*[\[(]\s*(?:x{0,3}[sml]|\d?x{1,3}l)(?:\s*,\s*(?:x{0,3}[sml]|\d?x{1,3}l))*\s*[\])])/gi,(m0,a,b)=>a+b.toUpperCase());
+  const cP={},cS={},lab0={};let prevB='';
+  for(const b of String(text).split(/\n\s*\n/)){const under=/^#?\s*(?:sizes?|sizing)\s*:?$/i.test(prevB.trim());prevB=b;let first=true;
+    groups(b,(m,v,tk,alt)=>{const l=alt?alt.v.length:v.length,list=/[(\[{][^)\]}]*(?:[,;:\/]|\d\s*-\s*\d)/.test(m[2]);
+      if(/[(\[{]/.test(m[2]))cP[l]=(cP[l]||0)+(list?2:1);else cS[l]=(cS[l]||0)+1;
+      if(l>=3&&((under&&first)||/\bsizes\s*:?\s*$|\bsize\s*:\s*$/i.test(b.slice(Math.max(0,m.index-12),m.index+m[1].length))))lab0[l]=1;first=false})}
+  const top=c=>{let n=0,b=0;for(const k in c)if(c[k]>b){b=c[k];n=+k}return[n,b]};
+  let [n,best]=top(cP);if(best<2)[n,best]=top(cS);
+  {const ls=Object.keys(lab0).map(Number).filter(l=>l>1&&((cP[l]||0)+(cS[l]||0))>=2);if(ls.length&&!ls.includes(n)){n=ls[0];best=2}}
   if(best<2)return[];
   const tb0=(tables||[]).filter(t=>t.labels&&t.labels.length===n).sort((a,b)=>b.head-a.head)[0];if(tb0)return tb0.labels.slice();
-  const bl=String(text).split(/\n\s*\n/),SZ=/(?:\bsizes?|\bto fit\b[^.()\[\]]{0,25}|\b(?:finished\s+)?(?:chest|bust)(?:\s+(?:measurements?|circumference|size))?)\s*:?\s*$/i;let lab=null,prev='';
+  const bl=String(text).split(/\n\s*\n/),SZ=/(?:\bsizes?|\bto fit\b[^.()\[\]]{0,25}|\bfinished\s+(?:dimensions|measurements?)|\b(?:finished\s+)?(?:chest|bust)(?:\s+(?:measurements?|circumference|size))?)\s*:?\s*$/i;let lab=null,prev='';
   const mark=(b,m,v)=>{const after=b.slice(m.index+m[0].length,m.index+m[0].length+4);
     return /^\s?["”″]/.test(after)&&!v.some(x=>/["”″]$/.test(x))?v.map(x=>x+'”'):/^\s?cm\b/.test(after)&&!v.some(x=>/cm$/.test(x))?v.map(x=>x+' cm'):v};
-  for(const b of bl){let hit=null,near=null;const under=/^#?\s*(?:sizes?|sizing|size guide)\s*:?$/i.test(prev.trim());prev=b;
-    groups(b,(m,v)=>{if(v.length!==n)return;if(!hit)hit=v;if(!near&&(SZ.test(b.slice(Math.max(0,m.index-40),m.index+m[1].length))||(under&&hit===v)))near=mark(b,m,v)});
+  let labS=null;
+  for(const b of bl){let hit=null,near=null,nearS=false;const under=/^#?\s*(?:sizes?|sizing|size guide)\s*:?$/i.test(prev.trim());prev=b;
+    groups(b,(m,v,tk,alt)=>{if(v.length!==n&&alt&&alt.v.length===n)v=alt.v;if(v.length!==n)return;if(!hit)hit=v;if(!near){const pre=b.slice(Math.max(0,m.index-40),m.index+m[1].length);if(SZ.test(pre)||(under&&hit===v)||/^\s?["”″]?\s*(?:\([^)]*\)\s*)?(?:circumference\s+)?(?:at\s+)?(?:the\s+)?(?:chest|bust)\b/i.test(b.slice(m.index+m[0].length,m.index+m[0].length+40))){near=mark(b,m,v);nearS=under||/\bsizes?\s*:?\s*$/i.test(pre)}}});
     if(hit&&hit.every(x=>SZL.test(x)))return hit;
-    if(near&&!lab)lab=near}
+    if(near&&!lab)lab=near;if(near&&nearS&&!labS)labS=near}
+  if(labS)return labS;
   const tb=tableLabels(text,n);
   if(tb&&tb.score===2)return tb.labels;
   if(lab)return lab;
   if(tb)return tb.labels;
   return Array.from({length:n},(_,i)=>'Size '+(i+1));
 }
+/* web addresses in the pattern become links (emails stay as text) */
+const URLRE=/(?:https?:\/\/|www\.)[^\s<>"'()\[\]]*[^\s<>"'()\[\].,;:!?]|\b[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)*\.(?:com|net|org|co\.uk|ca|de|fr|dk|no|se|nl|com\.au|blog|shop|ly|io|co|uk|eu|info|us)\b(?:\/[^\s<>"'()\[\]]*[^\s<>"'()\[\].,;:!?])?/gi;
+function urlRanges(t){const r=[];let m;URLRE.lastIndex=0;while((m=URLRE.exec(t))){if(t[m.index-1]==='@'||/@/.test(m[0]))continue;r.push([m.index,m.index+m[0].length])}return r}
+function linkify(h){return h.replace(URLRE,(u,off,str)=>{if(str[off-1]==='@'||/@/.test(u)||/^\d+(\.\d+)*$/.test(u))return u;
+  const href=/^https?:/i.test(u)?u:'https://'+u;return `<a class="lk" href="${href}" target="_blank" rel="noopener noreferrer">${u}</a>`})}
 function fmt(t,p){
-  if(p.sizeIdx==null||!p.sizes||!p.sizes.length)return esc(t).replace(/\n/g,'<br>');
+  if(p.sizeIdx==null||!p.sizes||!p.sizes.length)return linkify(esc(t).replace(/\n/g,'<br>'));
+  const ur=urlRanges(t);
   const k=p.sizeIdx,N=p.sizes.length;let out='',last=0;
-  groups(t,(m,v,tk)=>{
+  const all=[];groups(t,(m,v,tk,alt)=>all.push({i:m.index,p:m[1].length,s:m[2],e:m.index+m[0].length,v,tk,alt,sep:!/[(\[{]/.test(m[2])}));
+  const runOf=new Map();
+  for(let i=0;i<all.length;){let j=i;while(j+1<all.length&&all[j].sep&&all[j+1].sep&&all[j+1].v.length===all[i].v.length&&/^\s*$/.test(t.slice(all[j].e,all[j+1].i+all[j+1].p)))j++;
+    if(all[i].sep&&j-i+1===N&&all[i].v.length!==N)for(let q=i;q<=j;q++)runOf.set(all[q],q-i);i=j+1}
+  for(const g of all){if(ur.some(r=>g.i<r[1]&&g.e>r[0]))continue;const m={index:g.i,0:t.slice(g.i,g.e),1:t.slice(g.i,g.i+g.p),2:g.s};let {v,tk,alt}=g;
+    if(runOf.has(g)){const st=g.i+g.p;out+=esc(t.slice(last,st));last=g.e;out+=`<span class="g">${runOf.get(g)===k?`<b class="me">${esc(g.s)}</b>`:`<span class="ot">${esc(g.s)}</span>`}</span>`;continue}
+    if(v.length!==N&&alt&&alt.v.length===N){v=alt.v;tk=alt.tk}
     let kk=k;
-    if(v.length!==N){if(v.length===2&&CA.test(t)&&p.sizes.some(isChild)&&!p.sizes.every(isChild))kk=isChild(p.sizes[k])?0:1;else return}
-    const st=m.index+m[1].length,s=m[2];out+=esc(t.slice(last,st));last=GRP.lastIndex;
+    if(v.length!==N){if(v.length===2&&CA.test(t)&&p.sizes.some(isChild)&&!p.sizes.every(isChild))kk=isChild(p.sizes[k])?0:1;else continue}
+    const st=m.index+m[1].length,s=m[2];out+=esc(t.slice(last,st));last=g.e;
     let h='<span class="g">',j=0;
     tk.forEach((x,i)=>{if(x.i>j)h+=`<span class="ot">${esc(s.slice(j,x.i))}</span>`;
       h+=i===kk?`<b class="me">${esc(/^[-–—]$/.test(x.v)?'—':x.v)}</b>`:`<span class="ot">${esc(s.slice(x.i,x.e))}</span>`;j=x.e});
     if(j<s.length)h+=`<span class="ot">${esc(s.slice(j))}</span>`;
     out+=h+'</span>';
-  });
-  return (out+esc(t.slice(last))).replace(/\n/g,'<br>');
+  }
+  out=(out+esc(t.slice(last))).replace(/\n/g,'<br>');
+  const C=p.chart&&p.chart.L;
+  if(C)out=out.replace(/\(([A-Z]{1,2})\)\s*_{2,}/g,(m0,Lt)=>{const r=C[Lt];if(!r||r.v.length!==N)return m0;
+    const f=(x,u)=>{x=String(x).replace(/^[-–—]$/,'—').replace(/(\d)(in|cm)$/,'$1 $2');return u&&/\d$/.test(x)?x+' '+u:x};
+    return `(${Lt}) <b class="me" title="${esc(r.label)}">${esc(f(r.v[k],r.u))}${r.alt&&r.alt.length===N&&r.alt[k]!==r.v[k]?' / '+esc(f(r.alt[k],r.au)):''}</b>`});
+  return linkify(out);
 }
 const blocksOf=text=>String(text||'').split(/\n\s*\n/).map(s=>s.trim()).filter(Boolean).map(s=>/^#\s/.test(s)?{h:1,t:s.replace(/^#\s+/,'')}:{h:0,t:s});
 
@@ -412,19 +475,21 @@ function gutters(boxes,W){
   if(boxes.length<8)return[];
   const bin=2,nb=Math.ceil(W/bin)+1,cov=new Array(nb).fill(0);
   for(const s of boxes)for(let b=Math.max(0,Math.floor(s.x0/bin));b<=Math.min(nb-1,Math.floor(s.x1/bin));b++)cov[b]++;
-  const lo=Math.floor(W*.1/bin),hi=Math.ceil(W*.9/bin),tol=Math.max(1,Math.floor(boxes.length*.02));
+  const lo=Math.floor(W*.1/bin),hi=Math.ceil(W*.9/bin),tol=Math.max(2,Math.floor(boxes.length*.05));
   const g=[];let run=null;
   for(let b=lo;b<=hi;b++){if(cov[b]<=tol){if(run==null)run=b}else{if(run!=null&&(b-run)*bin>=4)g.push((run+b)/2*bin);run=null}}
   return g;
 }
-function columns(segs,g){
+function columns(segs,g,tcell){
   const byY=(a,b)=>a.y-b.y||a.x0-b.x0;
-  const span=s=>g.some(x=>s.x0<x-2&&s.x1>x+2);
+  const span=s=>(tcell&&tcell.has(s))||g.some(x=>s.x0<x-30&&s.x1>x+30);
   const groupOf=s=>{const c=(s.x0+s.x1)/2;let k=0;while(k<g.length&&c>g[k])k++;return k};
   for(;;){
     if(!g.length)return segs.sort(byY);
     const grp=g.map(()=>[]).concat([[]]);for(const s of segs)if(!span(s))grp[groupOf(s)].push(s);
-    const bad=grp.findIndex(c=>c.filter(s=>s.t.length>=25).length<3);
+    const bad=grp.findIndex((c,i)=>{if(c.filter(s=>s.t.length>=25).length<3)return true;
+      if(i<g.length){const x0=Math.min(...c.map(s=>s.x0)),w=g[i]-x0,t=c.filter(s=>s.t.length>=3);if(w>0&&t.filter(s=>s.x1>x0+w*.6).length<t.length*.3)return true}
+      return false});
     if(bad<0)break;g.splice(Math.min(bad,g.length-1),1);
   }
   const out=[];let band=[];
@@ -433,7 +498,7 @@ function columns(segs,g){
   flush();return out;
 }
 function toText(pages){
-  const lines=[],edge={},tables=[],ycols=[];toText.tables=tables;toText.ycols=ycols;
+  const lines=[],edge={},tables=[],ycols=[],chart={sizes:null,L:{}};toText.tables=tables;toText.ycols=ycols;toText.chart=chart;
   pages.forEach((pg,pi)=>{
     const its=pg.items.filter(i=>i.s&&i.s.trim()&&i.h>=1).sort((a,b)=>a.y-b.y||a.x-b.x),rows=[];
     for(const it of its){const r=rows.slice(-3).find(r=>Math.abs(r.y-it.y)<Math.max(2,Math.min(r.h,it.h)*.45));if(r){r.its.push(it);r.h=Math.max(r.h,it.h)}else rows.push({y:it.y,h:it.h,its:[it]})}
@@ -442,8 +507,9 @@ function toText(pages){
       for(const it of r.its){const gap=c?it.x-c.x1:0;
         if(!c||gap>Math.max(c.h,it.h)*1.5||g.some(x=>c.x1<=x+1&&it.x>=x-1)){c={x0:it.x,x1:it.x+it.w,y:r.y,h:it.h,t:it.s,pg:pi};segs.push(c)}
         else{c.t+=(gap>Math.max(c.h,it.h)*.12&&!/\s$/.test(c.t)&&!/^\s/.test(it.s)?' ':'')+it.s;c.x1=Math.max(c.x1,it.x+it.w);c.h=Math.max(c.h,it.h)}}}
-    tables.push(...sizeColumns(segs));ycols.push(...numColumns(segs));
-    const ord=columns(segs,g.slice());
+    tables.push(...sizeColumns(segs));ycols.push(...numColumns(segs));chartRows(rows,chart);ycols.push(...yarnRows(rows));
+    const tcell=new Set();{const ss=segs.slice().sort((a,b)=>a.y-b.y);for(let i=0;i<ss.length;){let j=i;while(j<ss.length&&ss[j].y-ss[i].y<Math.min(ss[i].h,ss[j].h)*.5)j++;if(j-i>=4)for(let q=i;q<j;q++)tcell.add(ss[q]);i=j}}
+    const ord=columns(segs,tcell.size?gutters(segs.filter(s=>!tcell.has(s)),pg.w):g.slice(),tcell);
     for(const s of ord){s.t=s.t.replace(/\s+/g,' ').trim();s.edge=s.y<pg.h*.08||s.y>pg.h*.92;
       if(s.edge){const k=s.t.toLowerCase().replace(/\d+/g,'#');(edge[k]=edge[k]||new Set).add(pi);s.k=k}lines.push(s)}
   });
@@ -456,8 +522,8 @@ function toText(pages){
   const dys=[];for(let i=1;i<keep.length;i++){const a=keep[i-1],b=keep[i],d=b.y-a.y;if(a.pg===b.pg&&d>b.h*.8&&d<b.h*3)dys.push(d/b.h)}
   dys.sort((a,b)=>a-b);const lead=dys.length?dys[Math.floor(dys.length*.4)]:1.25;
   const out=[];let c=null,prev=null;
-  for(const s of keep){const head=isHead(s),t=s.t;
-    const same=prev&&s.pg===prev.pg&&Math.abs(s.y-prev.y)<Math.min(s.h,prev.h)*.5,fwd=prev&&s.pg===prev.pg&&s.y>prev.y&&!same,dy=prev?s.y-prev.y:0,pEnd=prev&&/[.:;!?)\]]$/.test(prev.t);
+  for(const s of keep){const t=s.t;
+    const same=prev&&s.pg===prev.pg&&Math.abs(s.y-prev.y)<Math.min(s.h,prev.h)*.5,head=same&&c?!!c.h:isHead(s),fwd=prev&&s.pg===prev.pg&&s.y>prev.y&&!same,dy=prev?s.y-prev.y:0,pEnd=prev&&/[.:;!?)\]]$/.test(prev.t);
     let brk=!c||head!==!!c.h;
     if(!brk&&c.h)brk=!(fwd&&dy<s.h*1.9);
     if(!brk&&!head&&!same){
@@ -486,7 +552,7 @@ let COL=null,ASSETS=null,editing=false;
 const timers={},chains={};
 const SYNC={ok:'Synced to your Claude account, so your patterns and progress follow you between iPhone and iPad.',local:'Saved on this device only.',big:'One pattern is too large to sync, so it is saved on this device only.',wait:'Can’t reach your saved patterns yet; showing what’s on this device.'};
 const setSync=k=>{$('#sync').textContent=SYNC[k]||k};
-const pick=p=>({name:p.name||'',text:p.text||'',sizes:p.sizes||[],sizesManual:!!p.sizesManual,ver:p.ver||1,textEdited:!!p.textEdited,notes:p.notes||[],tables:p.tables||[],ycols:p.ycols||[],yarn:p.yarn||{},sizeIdx:p.sizeIdx??null,active:p.active??null,sec:!!p.sec,row:p.row||0,pdfId:p.pdfId||null,view:p.view||'text',updated:p.updated||Date.now()});
+const pick=p=>({name:p.name||'',text:p.text||'',sizes:p.sizes||[],sizesManual:!!p.sizesManual,ver:p.ver||1,textEdited:!!p.textEdited,notes:p.notes||[],tables:p.tables||[],ycols:p.ycols||[],chart:p.chart||null,yarn:p.yarn||{},sizeIdx:p.sizeIdx??null,active:p.active??null,sec:!!p.sec,row:p.row||0,pdfId:p.pdfId||null,view:p.view||'text',updated:p.updated||Date.now()});
 function queue(id,body,ok){if(!COL)return;clearTimeout(timers[id]);timers[id]=setTimeout(()=>{const b=body();
   chains[id]=(chains[id]||Promise.resolve()).then(()=>COL.doc(id).set(b)).then(()=>{ok&&ok();setSync('ok')},e=>setSync(e&&e.code==='invalid_argument'?'big':'local'))},700)}
 function save(p){
@@ -518,7 +584,7 @@ function saveSettings(){S.setU=Date.now();persist();queue('settings',()=>({font:
 function render(){
   const p=cur(),pages=p.view==='pages';B=blocksOf(p.text);
   if(!virt(p)&&(p.ver||1)<READER&&!p.textEdited)reRead(p);
-  if(!virt(p)&&!p.sizesManual){const d=detect(p.text,p.tables);if(d.join('|')!==(p.sizes||[]).join('|')){if(d.length!==(p.sizes||[]).length)p.sizeIdx=null;p.sizes=d;save(p)}}
+  if(!virt(p)&&!p.sizesManual){const d=detect(p.text,p.tables,p.chart);if(d.join('|')!==(p.sizes||[]).join('|')){if(d.length!==(p.sizes||[]).length)p.sizeIdx=null;p.sizes=d;save(p)}}
   $('#title').textContent=p.name||'Untitled pattern';
   $('#sampleNote').hidden=p!==SAMPLE;$('.srow').hidden=p===EMPTY;$('#editBtn').hidden=$('#viewBtn').hidden=p===EMPTY;$('.bar').hidden=p===EMPTY;
   document.documentElement.style.setProperty('--fs',S.font+'px');
@@ -534,7 +600,7 @@ function render(){
   if(pages&&placing)setPlacing(false);
   if(p===EMPTY)doc.innerHTML='<div class="empty"><p>Open a knitting pattern PDF to get started.</p><label class="open" for="file"><svg viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg>Open a pattern PDF</label></div>';
   else doc.innerHTML=B.length?B.map((b,i)=>b.h?`<h2 class="b" data-i="${i}">${fmt(b.t,p)}</h2>`:`<p class="b" data-i="${i}">${fmt(b.t,p)}</p>`).join('')
-    :`<p class="empty">No readable text in this PDF, which usually means it’s a scan. Tap the page button above to see the original pages, or tap the pencil to paste the text in.</p>`;
+    :`<p class="empty">No readable text in this PDF. It’s probably a scan, or its fonts hide the letters. Tap the page button above to see the original pages, or tap the pencil to paste the text in.</p>`;
   if(p!==EMPTY&&!pages){doc.insertAdjacentHTML('beforeend',(p.notes||[]).map(noteHTML).join(''));placeNotes()}
   if(p.active!=null&&p.active>=B.length)p.active=null;
   mark();$('#rowNum').innerHTML=`Row<b>${p.row||0}</b>`;
@@ -596,32 +662,34 @@ let toastT=null,undo=null;
 function toast(msg,act){$('#toastMsg').textContent=msg;const b=$('#toastAct');b.hidden=!act;undo=act||null;$('#toast').hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>{$('#toast').hidden=true},act?5000:3500)}
 const busy=m=>{$('#busy').hidden=!m;if(m)$('#busyMsg').textContent=m};
 
-const READER=5;
+const READER=7;
 async function extract(buf,say){
   const pdf=await openPdf(buf),pages=[];
   for(let n=1;n<=pdf.numPages;n++){say&&say(`Reading page ${n} of ${pdf.numPages}…`);
     const pg=await pdf.getPage(n),vp=pg.getViewport({scale:1}),tc=await pg.getTextContent();
     pages.push({w:vp.width,h:vp.height,items:tc.items.filter(i=>typeof i.str==='string'&&Math.abs(i.transform[1])<=Math.abs(i.transform[0])*.2).map(i=>({s:i.str,x:i.transform[4],y:vp.height-i.transform[5],h:Math.hypot(i.transform[2],i.transform[3])||i.height||10,w:i.width||0}))})}
-  const text=toText(pages);return{text,tables:toText.tables||[],ycols:toText.ycols||[]};
+  const text=toText(pages),ch=toText.chart;return{text,tables:toText.tables||[],ycols:toText.ycols||[],chart:ch&&ch.sizes&&Object.keys(ch.L).length>=3?ch:null};
 }
 async function pdfData(p){let d=null;try{d=await idbGet(p.id)}catch(e){}
   if(!d&&p.pdfId){try{const r=await fetch('/_blob/'+encodeURIComponent(p.pdfId));if(r.ok){d=await r.arrayBuffer();idbPut(p.id,d).catch(()=>{})}}catch(e){}}
   return d}
 const reread={};
 async function reRead(p){if(reread[p.id])return;reread[p.id]=1;
-  try{const d=await pdfData(p);if(!d)return;const {text,tables,ycols}=await extract(d);if(!text.trim()||!S.lib[p.id])return;
-    const tch=JSON.stringify(tables)!==JSON.stringify(p.tables||[]),changed=text!==p.text;p.ver=READER;p.tables=tables;p.ycols=ycols;
+  try{const d=await pdfData(p);if(!d)return;const {text,tables,ycols,chart}=await extract(d);if(!text.trim()||!S.lib[p.id])return;
+    if(text.length>200&&(text.match(/[A-Za-z0-9\s.,;:()'"’“”\-\/%#*+=&!?]/g)||[]).length<text.length*.6)return;
+    const tch=JSON.stringify(tables)!==JSON.stringify(p.tables||[]),changed=text!==p.text;p.ver=READER;p.tables=tables;p.ycols=ycols;p.chart=chart;
     if(changed){p.text=text;p.active=null;p.sec=false}
-    if((changed||tch)&&!p.sizesManual){const nd=detect(text,tables);if(nd.length!==(p.sizes||[]).length)p.sizeIdx=null;p.sizes=nd}
+    if((changed||tch)&&!p.sizesManual){const nd=detect(text,tables,chart);if(nd.length!==(p.sizes||[]).length)p.sizeIdx=null;p.sizes=nd}
     save(p);if(cur()===p&&!editing&&!noteEdit)render();if(changed)toast('Updated this pattern with the improved reader.');
   }catch(e){}}
 async function importPdf(file){
   busy('Opening '+file.name+'…');
   try{
-    const buf=await file.arrayBuffer(),{text,tables,ycols}=await extract(buf,busy),id=newId();
-    const p={ver:READER,id,name:file.name.replace(/\.pdf$/i,''),text,tables,ycols,sizes:detect(text,tables),sizeIdx:null,active:null,sec:false,row:0,pdfId:null,view:text.trim()?'text':'pages'};
+    const buf=await file.arrayBuffer(),ex=await extract(buf,busy),{tables,ycols,chart}=ex,id=newId();
+    const ok=(ex.text.match(/[A-Za-z0-9\s.,;:()'"’“”\-\/%#*+=&!?]/g)||[]).length,garbled=ex.text.length>200&&ok<ex.text.length*.6,text=garbled?'':ex.text;
+    const p={ver:READER,id,name:file.name.replace(/\.pdf$/i,''),text,tables,ycols,chart,sizes:detect(text,tables,chart),sizeIdx:null,active:null,sec:false,row:0,pdfId:null,view:text.trim()?'text':'pages'};
     S.lib[id]=p;await idbPut(id,buf).catch(()=>{});save(p);sheet('#libSheet',false);openP(id);
-    toast(p.sizes.length?'Pattern ready. Tap your size up top.':'Pattern ready. No sizes found; add them with the pencil.');
+    toast(garbled?'This PDF hides its letters inside its fonts, so it can’t be read as text. Showing the original pages instead.':p.sizes.length?'Pattern ready. Tap your size up top.':'Pattern ready. No sizes found; add them with the pencil.');
     if(ASSETS)ASSETS.upload(new Blob([buf],{type:'application/pdf'})).then(r=>{if(r&&r.id&&S.lib[id]){S.lib[id].pdfId=r.id;save(S.lib[id])}}).catch(()=>{});
   }catch(e){toast('Couldn’t read that PDF: '+(e&&e.message||'unknown error'))}
   finally{busy(null);$('#file').value=''}
@@ -692,32 +760,38 @@ const YD=0.9144,toM=(v,u)=>u==='yd'?v*YD:v,fromM=(v,u)=>u==='yd'?v/YD:v;
 const fmtN=n=>Math.round(n).toLocaleString();
 function yNum(x){x=String(x).replace(/,(?=\d{3}\b)/g,'').replace(/½/g,'.5').replace(/¼/g,'.25').replace(/¾/g,'.75');
   const v=x.split(/[-–]/).map(t=>parseFloat(t)).filter(n=>!isNaN(n));return v.length?Math.max(...v):NaN}
-const LU=u=>/^y/i.test(u)?'yd':'m';
-const RAT1=/(\d+(?:[.,]\d+)?)\s*(?:g|grams?)\b\s*(?:balls?|skeins?|hanks?)?\s*(?:=|\/|:|;|,|–|-|per|is|has|of)?\s*(?:approx\.?|about|ca\.?|~)?\s*(\d[\d,]*(?:\.\d+)?)\s*(m|metres?|meters?|yds?|yards?)\b/gi;
-const RAT2=/(\d[\d,]*(?:\.\d+)?)\s*(m|metres?|meters?|yds?|yards?)\s*(?:\/|per|=|in|to|:)\s*(?:a\s*)?(\d+(?:[.,]\d+)?)\s*(?:g|grams?)\b/gi;
+const LU=u=>/^y/i.test(u)?'yd':'m',LEN='(?:m|metres?|meters?|yds?|yards?|y)';
+const RAT1=/(\d+(?:[.,]\d+)?)\s*(?:g|grams?)\b\s*(?:balls?|skeins?|hanks?)?\s*(?:=|\/|:|;|,|–|-|per|is|has|of)?\s*(?:approx\.?|about|ca\.?|~)?\s*(\d[\d,]*(?:\.\d+)?)\s*(m|metres?|meters?|yds?|yards?|y)\b/gi;
+const RAT2=/(\d[\d,]*(?:\.\d+)?)\s*(m|metres?|meters?|yds?|yards?|y)\s*(?:\/|per|=|in|to|:)\s*(?:a\s*)?(\d+(?:[.,]\d+)?)\s*(?:g|grams?)\b/gi;
 function ratios(t,base){const out=[];let m;RAT1.lastIndex=0;while((m=RAT1.exec(t)))out.push({i:base+m.index,g:yNum(m[1]),l:yNum(m[2]),u:LU(m[3])});
   RAT2.lastIndex=0;while((m=RAT2.exec(t)))out.push({i:base+m.index,g:yNum(m[3]),l:yNum(m[1]),u:LU(m[2])});return out.filter(r=>r.g>0&&r.l>0).sort((a,b)=>a.i-b.i)}
 function yarnOptions(p){
   const k=p.sizeIdx,N=(p.sizes||[]).length,opts=[];if(k==null||!N)return opts;
   const text=String(p.text||''),all=ratios(text,0);
-  for(const c of p.ycols||[]){if(c.vals.length!==N)continue;const v=yNum(c.vals[k]);if(!(v>0))continue;const h=c.hdr;
-    if(/yard|yds/i.test(h))opts.push({name:'Size table',kind:'yd',amt:v,how:`From the pattern’s size table: ${fmtN(v)} yards.`});
-    else if(/metre|meter|length/i.test(h))opts.push({name:'Size table',kind:'m',amt:v,how:`From the pattern’s size table: ${fmtN(v)} metres.`});
-    else if(/balls?|skeins?|hanks?/i.test(h))opts.push({name:'Size table',kind:'balls',amt:v,ball:all[0],how:`From the pattern’s size table: ${v} balls.`});
-    else opts.push({name:'Size table',kind:'g',amt:v,ratio:all[0],how:`From the pattern’s size table: ${fmtN(v)} g.`})}
+  for(const c of p.ycols||[]){if(c.vals.length!==N)continue;const v=yNum(c.vals[k]);if(!(v>0))continue;const h=c.hdr,hl=h.replace(/\([^)]*\)/g,' ');
+    const nm=c.row?(hl.replace(/\b(?:number of|required|requirements|approx\.?|total)\b/gi,'').replace(/\s+/g,' ').trim().slice(0,30)||'Yarn'):'Size table',src=c.row?'From the pattern’s yarn table':'From the pattern’s size table';
+    if(/\bmet(?:re|er)s?\b|metreage|meterage/i.test(hl))opts.push({name:nm,kind:'m',amt:v,how:`${src}: ${fmtN(v)} metres.`});
+    else if(/\byards?\b|\byds\b|yardage/i.test(hl))opts.push({name:nm,kind:'yd',amt:v,how:`${src}: ${fmtN(v)} yards.`});
+    else if(/\b(balls?|skeins?|hanks?)\b/i.test(hl)){const bb=h.match(/(\d[\d,]*(?:\.\d+)?)\s*(yds?|yards?|metres?|meters?|m)\b/i),ball=bb?{l:yNum(bb[1]),u:LU(bb[2])}:all[0];
+      opts.push({name:nm,kind:'balls',amt:v,ball,how:`${src}: ${v} balls${ball?` of ${fmtN(ball.l)} ${ball.u==='yd'?'yards':'metres'}`:''}.`})}
+    else if(/\b(grams?|g)\b/i.test(hl))opts.push({name:nm,kind:'g',amt:v,ratio:all[0],how:`${src}: ${fmtN(v)} g.`})}
   let pos=0;
   for(const b of text.split(/\n\s*\n/)){const base=text.indexOf(b,pos);pos=base+b.length;const rs=ratios(b,base);
-    groups(b,(m,v,tk)=>{if(v.length!==N)return;const end=m.index+m[0].length,after=b.slice(end,end+60),last=v[v.length-1];
+    groups(b,(m,v,tk,alt)=>{if(v.length!==N&&alt&&alt.v.length===N)v=alt.v;if(v.length!==N)return;
+      if(/[)\]]\s*(?:yds?|yards?|y|m|metres?|meters?|g|grams?)\]?\s*(?:\/|or|,|\[)\s*$/i.test(b.slice(Math.max(0,m.index-20),m.index+m[1].length)))return;
+      const end=m.index+m[0].length,after=b.slice(end,end+200).replace(/^\s*\[[^\]]*\]/,'').replace(/^\s*\]/,''),last=v[v.length-1];
       let kind=null;
       if(/\d\s?g$/.test(last)||/^\s*(?:g|grams?)\b/i.test(after))kind='g';
-      else if(/\d\s?(?:yds?)$/.test(last)||/^\s*(?:yds?|yards?)\b/i.test(after))kind='yd';
+      else if(/\d\s?(?:yds?|y)$/.test(last)||/^\s*(?:yds?|yards?|y)\b/i.test(after))kind='yd';
       else if(/\d\s?m$/.test(last)||/^\s*(?:m|metres?|meters?)\b/i.test(after))kind='m';
       else if(/^\s*(?:x\s*)?(?:\d+\s*g\s*)?(?:balls?|skeins?|hanks?|cakes?)\b/i.test(after))kind='balls';
-      if(!kind)return;const amt=yNum(v[k].replace(/\s?(?:g|m|yds?)$/,''));if(!(amt>0))return;
+      if(!kind)return;const amt=yNum(v[k].replace(/\s?(?:g|m|yds?|y)$/,''));if(!(amt>0))return;
       const r=rs.find(r=>r.i>=base+end)||rs.filter(r=>r.i<base+m.index).pop()||all[0];
-      let name=after.replace(/^\s*(?:x\s*)?(?:\d+\s*g\s*)?(?:(?:g|grams?|m|metres?|meters?|yds?|yards?)\b|(?:balls?|skeins?|hanks?|cakes?)(?:\(s\)|\b))\.?\s*(?:of\s+)?(?:each\s+)?/i,'')
-        .replace(/^\/\s*\d[\d,.]*\s*\([^)]*\)\s*(?:g|m|metres?|meters?|yds?|yards?)\b\s*/i,'').split(/[(.,;\[]|\s\d/)[0].trim();
-      name=name.replace(/\s+(?:or|and|plus|with)$/i,'');
+      let name=after.replace(/^[\s\])}]*(?:x\s*)?(?:\d+\s*g\s*)?(?:(?:g|grams?|m|metres?|meters?|yds?|yards?|y)\b|(?:balls?|skeins?|hanks?|cakes?)(?:\(s\)|\b))\.?\s*(?:of\s+)?(?:each\s+)?/i,'')
+        .replace(/^[\s\[]*(?:\/|or|,)?\s*\d[\d,.]*\s*[(\[][^)\]]*[)\]]\s*(?:g|m|metres?|meters?|yds?|yards?|y)\b\]?\s*/i,'').split(/[(.,;\[]|\s\d|\s(?:Size|Sample|shown|in colou?rway|held|to make)\b/i)[0].trim();
+      name=name.replace(/^[\s\])}.,;:-]+/,'').replace(/^(?:(?:or|and|of|for)\s+)?(?:approx\.?|approximately|about)?\s*/i,'').replace(/^(?:for|of|or|and|in|the)$/i,'').replace(/^(?:of|approx\.?|approximately)\s+/i,'').replace(/\s+(?:or|and|plus|with)$/i,'');
+      const tag=b.slice(Math.max(0,m.index-45),m.index+m[1].length).match(/\b(MC|CC\d?|C\d|Main Colou?r|Contrast(?:ing)? Colou?r|Colou?r [A-Z0-9])\b\)?\s*:?\s*(?:-\s*)?(?:approx\.?|approximately|about)?\s*$/i);
+      const atag=name.match(/^(MC|CC\d?|C\d)\b/);if(atag)name=atag[1];else if(tag)name=tag[1];
       if(name.length<2||/^\d/.test(name))name=(b.match(/^([A-Z][A-Za-z ]{1,24}):/)||[,'Yarn'])[1];
       const o={name:name.slice(0,40),kind,amt};
       if(kind==='g'){o.ratio=r;o.how=`From the pattern: ${fmtN(amt)} g${r?`, with ${r.g} g = ${fmtN(r.l)} ${r.u==='yd'?'yards':'metres'}`:''}.`}
@@ -726,11 +800,33 @@ function yarnOptions(p){
         o.ball=bl?{l:yNum(bl[1]),u:LU(bl[2])}:r?{l:r.l,u:r.u}:bb&&b.indexOf(bb[0])<m.index?{l:yNum(bb[1]),u:LU(bb[2])}:null;o.how=`From the pattern: ${amt} balls${o.ball?` of ${fmtN(o.ball.l)} ${o.ball.u==='yd'?'yards':'metres'}`:''}.`}
       else o.how=`From the pattern: ${fmtN(amt)} ${kind==='yd'?'yards':'metres'}.`;
       opts.push(o)});
-    if(!opts.some(o=>o.name==='Ball table')&&/\b(balls?|skeins?|hanks?)\b/i.test(b)){const tk=b.split(/\s+/);let run=[];
-      for(const t of tk.concat('#')){if(/^\d+(?:\.\d+)?$/.test(t))run.push(t);else{if(run.length===N){const amt=yNum(run[k]);opts.push({name:'Ball table',kind:'balls',amt,ball:rs[0]||all[0]||null,how:`From the pattern: ${amt} balls.`});break}run=[]}}}
+    {const tk=b.split(/\s+/).concat('#');let run=[],st=0,lbl=[];
+      for(let i=0;i<tk.length;i++){const t=tk[i];if(/^\d+(?:\.\d+)?$/.test(t)){if(!run.length)st=i;run.push(t)}else{
+        if(run.length===N){const head=lbl.slice(-8).join(' '),tail=tk.slice(i,i+3).join(' '),amt=yNum(run[k]);let kind=null;
+          const hl=head.replace(/\([^)]*\)/g,' ');
+          if(/\bmet(?:re|er)s?\b|metreage|meterage/i.test(hl))kind='m';
+          else if(/\byards?\b|\byds\b|yardage/i.test(hl))kind='yd';
+          else if(/\b(balls?|skeins?|hanks?)\b/i.test(head+' '+tail))kind='balls';
+          else if(/\bgrams?\b/i.test(head))kind='g';
+          if(kind&&amt>0){const nm=head.replace(/\([^)]*\)/g,'').replace(/[*:]/g,'').trim().slice(-40)||'Yarn',o={name:nm,kind,amt};
+            const bb=head.match(/(\d[\d,]*(?:\.\d+)?)\s*(yds?|yards?|metres?|meters?|m)\b/i);
+            if(kind==='balls'){o.ball=bb?{l:yNum(bb[1]),u:LU(bb[2])}:(rs[0]||all[0]||null);o.how=`From the pattern: ${amt} balls${o.ball?` of ${fmtN(o.ball.l)} ${o.ball.u==='yd'?'yards':'metres'}`:''}.`}
+            else if(kind==='g'){o.ratio=rs[0]||all[0]||null;o.how=`From the pattern: ${fmtN(amt)} g.`}
+            else o.how=`From the pattern: ${fmtN(amt)} ${kind==='yd'?'yards':'metres'}.`;
+            opts.push(o)}
+          lbl=[]}
+        else if(run.length)lbl=[];
+        run=[];lbl.push(t)}}}
   }
+  {const lab=String(p.sizes[k]).match(/^([\d.]+(?:-[\d.]+)?)\s*(mo|yrs)?$/)||String(p.sizes[k]).match(/^([A-Z0-9]+)$/i);
+    if(lab){const num=lab[1].replace(/[.]/g,'\\.'),u=lab[2]==='mo'?'(?:\\s?(?:m|mo|mos|months?))':lab[2]==='yrs'?'(?:\\s?(?:y|yo|yrs?|years?|T))':'',
+      re=new RegExp('(?:^|[\\s,;(])(?:size\\s*)?'+num+u+'\\s*:\\s*([^:]{0,160})','i'),mm=text.match(re);
+      if(mm&&/yarn|yardage|yards?|yds|metres|meters|amounts?/i.test(text.slice(Math.max(0,mm.index-250),mm.index+20))){const per=[];const seg=mm[1].split(/\s(?:size\s*)?[\d.]+(?:-[\d.]+)?\s?(?:m|mo|y|yo|yrs?|T)?\s*:/i)[0];let q;const AM=/(\d[\d,]*)\s*(yds?|yards?|m|metres?|meters?|g|grams?)\b(?:\s*(?:in|of)\s*((?:colou?r|shade)\s*\w+|MC|CC\d?))?/gi;
+        while((q=AM.exec(seg))){const amt=yNum(q[1]),u2=q[2].toLowerCase(),kind=/^g/.test(u2)?'g':/^y/.test(u2)?'yd':'m',nm=q[3]?q[3].replace(/^colou?r\s*/i,'Colour '):'Yarn';
+          if(amt>=20)per.push({name:nm,kind,amt,ratio:kind==='g'?all[0]:undefined,how:`From the pattern: ${fmtN(amt)} ${kind==='g'?'g':kind==='yd'?'yards':'metres'}${q[3]?' in '+q[3]:''}.`})}
+        opts.unshift(...per)}}}
   const seen=new Set(),fam=o=>o.kind==='m'||o.kind==='yd'?'len':o.kind;
-  return opts.filter(o=>{const key=o.name+'|'+fam(o);if(seen.has(key))return false;seen.add(key);return true})
+  return opts.filter(o=>{const key=o.name+'|'+fam(o),k2=o.kind+'#'+o.amt;if(seen.has(key)||seen.has(k2))return false;seen.add(key);seen.add(k2);return true})
     .sort((a,b)=>(fam(a)==='balls')-(fam(b)==='balls'));
 }
 const optLabel=o=>`${o.name} · ${o.kind==='balls'?o.amt+' ball'+(o.amt===1?'':'s'):fmtN(o.amt)+' '+(o.kind==='yd'?'yd':o.kind)}`;
@@ -768,7 +864,7 @@ $('#yarnForm').addEventListener('input',e=>{const y=Y(),id=e.target.id,map={yAmt
 $('#yarnForm').addEventListener('submit',e=>e.preventDefault());
 
 /* ---------- events ---------- */
-$('#doc').addEventListener('click',e=>{if(e.target.closest('.stk'))return;if(placing){addNote(e);return}const el=e.target.closest('.b');if(!el)return;const i=+el.dataset.i,p=cur(),h=!!B[i].h;
+$('#doc').addEventListener('click',e=>{if(e.target.closest('.stk')||e.target.closest('a.lk'))return;if(placing){addNote(e);return}const el=e.target.closest('.b');if(!el)return;const i=+el.dataset.i,p=cur(),h=!!B[i].h;
   if(p.active===i&&!!p.sec===h)p.active=null;else{p.active=i;p.sec=h}save(p);mark()});
 $('#next').onclick=()=>step(1);$('#prev').onclick=()=>step(-1);
 $('#plus').onclick=()=>{const p=cur();p.row=(p.row||0)+1;save(p);$('#rowNum').innerHTML=`Row<b>${p.row}</b>`};
@@ -785,10 +881,10 @@ function drawPick(){const n=splitSizes($('#sNames').value);if(pickK!=null&&pickK
 function openSizes(){const p=cur();$('#sNames').value=(p.sizes||[]).join(', ');pickK=p.sizeIdx??null;drawPick();sheet('#sizeSheet',true);if(!(p.sizes||[]).length)$('#sNames').focus()}
 $('#sNames').addEventListener('input',drawPick);
 $('#sPick').addEventListener('click',e=>{const c=e.target.closest('[data-p]');if(!c)return;pickK=+c.dataset.p;drawPick()});
-$('#sAuto').onclick=()=>{$('#sNames').value=detect(cur().text,cur().tables).join(', ');drawPick()};
+$('#sAuto').onclick=()=>{$('#sNames').value=detect(cur().text,cur().tables,cur().chart).join(', ');drawPick()};
 $('#sizeForm').addEventListener('submit',e=>{e.preventDefault();let p=cur();
   if(p===SAMPLE){const id=newId();p=S.lib[id]=Object.assign({},SAMPLE,{id});S.cur=id}
-  const n=splitSizes($('#sNames').value),auto=detect(p.text,p.tables);
+  const n=splitSizes($('#sNames').value),auto=detect(p.text,p.tables,p.chart);
   p.sizes=n;p.sizesManual=n.join('|')!==auto.join('|');p.sizeIdx=pickK!=null&&pickK<n.length?pickK:null;
   save(p);sheet('#sizeSheet',false);render()});
 $('#sizes').addEventListener('click',e=>{if(e.target.closest('#addSizes')){openSizes();return}
@@ -810,7 +906,7 @@ $('#pasteBtn').onclick=()=>{const id=newId();S.lib[id]={id,name:'New pattern',te
 $('#editForm').addEventListener('submit',e=>{e.preventDefault();let p=cur();
   if(p===SAMPLE){const id=newId();p=S.lib[id]=Object.assign({},SAMPLE,{id});S.cur=id}
   p.name=$('#eName').value.trim()||'Untitled pattern';if($('#eText').value!==p.text)p.textEdited=true;p.text=$('#eText').value;
-  const sz=$('#eSizes').value.split(',').map(s=>s.trim()).filter(Boolean);p.sizes=sz.length?sz:detect(p.text,p.tables);p.sizesManual=sz.length>0&&sz.join('|')!==detect(p.text,p.tables).join('|');
+  const sz=$('#eSizes').value.split(',').map(s=>s.trim()).filter(Boolean);p.sizes=sz.length?sz:detect(p.text,p.tables,p.chart);p.sizesManual=sz.length>0&&sz.join('|')!==detect(p.text,p.tables,p.chart).join('|');
   if(p.sizeIdx!=null&&p.sizeIdx>=p.sizes.length)p.sizeIdx=null;
   save(p);sheet('#editSheet',false);render()});
 $('#delBtn').onclick=e=>{const b=e.currentTarget,p=cur();if(virt(p))return;
